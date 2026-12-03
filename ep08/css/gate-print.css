@@ -1,0 +1,28 @@
+#gatePrint[hidden]{display:none}
+body:has(#pause.show) #gatePrint{visibility:hidden}
+#gatePrint .gp-board [hidden]{display:none}
+#gatePrint.gp-gallery .gp-sheet{margin-bottom:16px}
+#gatePrint.gp-gallery canvas{cursor:default}
+#gatePrint{position:fixed;inset:0;z-index:44;display:grid;place-items:center;box-sizing:border-box;padding:clamp(8px,3vh,26px) clamp(8px,2.5vw,26px);background:rgba(15,25,27,.78);color:#f6efdf;overscroll-behavior:contain}
+#gatePrint .gp-board{box-sizing:border-box;width:min(740px,100%);max-height:100%;overflow:auto;background:#203633;border:1px solid #739085;border-radius:6px;box-shadow:0 14px 60px #091513a6;text-align:left;scrollbar-color:#8b9c83 #2a403a}
+#gatePrint .gp-header,#gatePrint .gp-foot,#gatePrint .gp-tools{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#gatePrint .gp-header{padding:16px 21px 13px;border-bottom:1px solid #668073}
+#gatePrint .gp-header small{font-size:12px;letter-spacing:.07em;color:#dbcbab}
+#gatePrint h2{margin:2px 0 0;color:#f7eedc;font:700 clamp(21px,4vw,29px)/1.2 'AppleMyungjo','Batang',serif;letter-spacing:-.04em}
+#gatePrint button{color:inherit;font-family:inherit;font-size:13px;font-weight:650;line-height:1.4;border:1px solid #849487;background:#29433c;border-radius:4px;padding:7px 11px;cursor:pointer;white-space:nowrap}
+#gatePrint button:disabled{opacity:.48;cursor:default}
+#gatePrint button:focus-visible,#gatePrint canvas:focus-visible{outline:3px solid #f0cd85;outline-offset:2px}
+#gatePrint .gp-sheet{margin:13px 16px 0;padding:5px;background:#172b27;border-radius:2px}
+#gatePrint canvas{display:block;width:100%;height:auto;max-height:60vh;aspect-ratio:5/3;object-fit:contain;touch-action:none;cursor:crosshair}
+#gatePrint .gp-tools{flex-wrap:wrap;padding:9px 18px 3px}
+#gatePrint .gp-tools p{margin:0;color:#e2e5d5;font-size:12px;line-height:1.5}
+#gatePrint .gp-tools button{font-size:12px;padding:5px 9px}
+#gatePrint .gp-foot{padding:10px 18px 16px}
+#gatePrint .gp-meter{display:grid;gap:4px;max-width:280px;flex:1}
+#gatePrint .gp-meter span{font-size:13px;color:#f4e5c7}
+#gatePrint progress{width:100%;height:6px;border:0;border-radius:1px;overflow:hidden;background:#102925;color:#d5b46d;accent-color:#d5b46d}
+#gatePrint progress::-webkit-progress-bar{background:#102925}#gatePrint progress::-webkit-progress-value{background:#d5b46d}
+#gatePrint .gp-take{background:#e9dcb9;border-color:#e9dcb9;color:#213831;font-weight:800}
+#gatePrint .gp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:500px){#gatePrint .gp-header{padding:11px 13px}#gatePrint .gp-sheet{margin:8px 8px 0;padding:3px}#gatePrint .gp-tools,#gatePrint .gp-foot{padding-inline:11px;gap:7px}#gatePrint .gp-tools{align-items:flex-start}#gatePrint .gp-tools p{max-width:62%}}
+@media(max-height:550px){#gatePrint .gp-board{width:min(700px,100%)}#gatePrint .gp-header,#gatePrint .gp-foot{padding-block:5px}#gatePrint .gp-sheet{margin-top:4px}#gatePrint canvas{max-height:53vh}#gatePrint .gp-tools{padding-block:2px}}

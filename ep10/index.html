@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6,561가지 고백 — 세 AI가 쓴 미연시</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stage">
+  <!-- 게임 화면 -->
+  <div id="bg"></div>
+  <div id="sprite"><img id="spriteImg" alt=""><div id="spriteFallback"><b></b><span></span></div></div>
+
+  <div id="hud" class="hidden">
+    <div id="gauge">
+      <div id="heart">♥</div>
+      <div id="gaugeBody">
+        <div id="gaugeNum"><b id="scoreNow">0</b><span> / <i id="scoreNeed">0</i></span></div>
+        <div id="gaugeBar"><div id="gaugeFill"></div></div>
+      </div>
+    </div>
+    <div id="who"></div>
+    <div id="turn"><b id="turnNow">1</b> / 8</div>
+  </div>
+
+  <div id="situation" class="hidden"></div>
+  <div id="deltaPop"></div>
+  <div id="choices" class="hidden"></div>
+  <div id="dialog" class="hidden">
+    <div id="nameTag"></div>
+    <div id="text"></div>
+    <div id="nextHint">▼</div>
+  </div>
+
+  <!-- 처음 화면 -->
+  <section id="title" class="screen">
+    <div class="titleCast">
+      <div class="c" style="--brand:#10A37F"><img src="img/gpt/base.webp" alt="" onerror="this.style.display='none'"></div>
+      <div class="c" style="--brand:#D97757"><img src="img/claude/smile.webp" alt="" onerror="this.style.display='none'"></div>
+      <div class="c" style="--brand:#4285F4"><img src="img/gemini/base.webp" alt="" onerror="this.style.display='none'"></div>
+    </div>
+    <div class="titleBox">
+      <p class="kicker">챗GPT · 클로드 · 제미나이가 직접 쓴 미연시</p>
+      <h1>6,561가지 고백</h1>
+      <p class="sub">여주인공도, 대사도, 난이도도 AI가 정했습니다.<br>8번의 대화 · 선택지 3개 · 길은 6,561가지.</p>
+    </div>
+    <div class="titleFoot">
+      <button id="startBtn" class="big">시작하기</button>
+      <p class="keys">선택 1 · 2 · 3 &nbsp;|&nbsp; 다음 Space &nbsp;|&nbsp; 전체 화면 F</p>
+    </div>
+  </section>
+
+  <!-- 고르기 -->
+  <section id="select" class="screen hidden">
+    <h2>누구에게 고백할까요?</h2>
+    <div id="cards"></div>
+    <p class="note">세 AI에게 똑같은 주문을 줬고, 첫 답을 그대로 넣었습니다. 등장인물은 AI가 지어낸 가상의 인물입니다.</p>
+  </section>
+
+  <!-- 결과 -->
+  <section id="result" class="screen hidden">
+    <div class="resultBox">
+      <div id="stamp"></div>
+      <div id="resWho"></div>
+      <div class="rows">
+        <div class="row"><span>내 호감도</span><b id="resScore"></b></div>
+        <div class="row"><span>6,561가지 길 중 성공</span><b id="resWin"></b></div>
+        <div class="row hot"><span>이 여주인공 성공률</span><b id="resRate"></b></div>
+        <div class="row"><span>내 기록</span><b id="resTry"></b></div>
+        <div class="row"><span>내가 고른 길</span><b id="resPath"></b></div>
+      </div>
+      <div class="btns">
+        <button id="againBtn" class="big">다시 도전</button>
+        <button id="otherBtn" class="big ghost">다른 사람</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 오프닝 영상 (video/opening.mp4가 있을 때만) -->
+  <div id="openingWrap" class="hidden">
+    <video id="opening" playsinline preload="none"></video>
+    <button id="skipBtn">건너뛰기 ▶ Space</button>
+  </div>
+
+  <button id="homeBtn" class="corner hidden" title="처음으로">처음으로</button>
+  <button id="fsBtn" class="corner" title="전체 화면 (F)">⛶</button>
+</div>
+<script src="data/heroines.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

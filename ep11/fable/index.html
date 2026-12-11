@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1b4a3a">
+<title>솔솔 카드놀이 · 광고 없는 클론다이크</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b4a3a'/%3E%3Cpath d='M16 5c5.500 4 7.800 9.500 6.200 15-1.200 4-3.900 6-6.200 6s-5-2-6.200-6C8.200 14.500 10.500 9 16 5z' fill='%23e3b341'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="bar">
+    <div class="brand"><svg viewBox="0 0 32 32"><use href="#cone"/></svg><b>솔솔</b><span>카드놀이</span></div>
+    <div class="stats">
+      <div class="stat"><span>점수</span><b id="score">0</b></div>
+      <div class="stat"><span>시간</span><b id="time">0:00</b></div>
+      <div class="stat"><span>이동</span><b id="moves">0</b></div>
+    </div>
+    <nav class="actions">
+      <button class="hbtn" id="btn-new" title="새 게임 (N)"><svg viewBox="0 0 24 24"><use href="#i-new"/></svg><span>새 게임</span></button>
+      <button class="hbtn" id="btn-undo" title="되돌리기 (Z)"><svg viewBox="0 0 24 24"><use href="#i-undo"/></svg><span>되돌리기</span></button>
+      <button class="hbtn" id="btn-hint" title="힌트 (H)"><svg viewBox="0 0 24 24"><use href="#i-hint"/></svg><span>힌트</span></button>
+      <button class="hbtn ico" id="btn-snd" title="소리" aria-label="소리"><svg viewBox="0 0 24 24"><use id="snd-use" href="#i-snd"/></svg></button>
+      <button class="hbtn ico" id="btn-set" title="설정" aria-label="설정"><svg viewBox="0 0 24 24"><use href="#i-set"/></svg></button>
+    </nav>
+  </header>
+  <main id="board"><div id="deal-no"></div></main>
+  <button id="btn-auto"><svg viewBox="0 0 24 24"><use href="#i-play"/></svg>자동 완성</button>
+  <div id="toast"></div>
+</div>
+<canvas id="fx"></canvas>
+
+<div class="modal" id="m-new">
+  <div class="sheet">
+    <h2>새 게임</h2>
+    <p>지금 판은 여기서 끝나요. 어떻게 할까요?</p>
+    <button class="btn primary wide" id="n-new">새 판 시작</button>
+    <button class="btn wide" id="n-again">이 판 처음부터</button>
+    <button class="btn ghost wide" data-close>계속하기</button>
+  </div>
+</div>
+
+<div class="modal" id="m-set">
+  <div class="sheet">
+    <h2>설정</h2>
+    <div class="opt">
+      <div><b>카드 뽑기</b><small>다음 새 판부터 바뀌어요</small></div>
+      <div class="seg" id="seg-draw"><button data-v="1">1장</button><button data-v="3">3장</button></div>
+    </div>
+    <label class="opt">
+      <div><b>풀 수 있는 판만</b><small>끝까지 풀리는 판만 골라서 나눠요</small></div>
+      <input type="checkbox" class="sw" id="chk-solv">
+    </label>
+    <label class="opt">
+      <div><b>소리</b><small>카드 소리와 승리 음악</small></div>
+      <input type="checkbox" class="sw" id="chk-snd">
+    </label>
+    <div class="rec" id="rec"></div>
+    <details>
+      <summary>규칙과 점수</summary>
+      <ul>
+        <li>같은 무늬끼리 A부터 K까지 위쪽 네 칸에 모두 올리면 이겨요.</li>
+        <li>아래 일곱 줄에서는 빨강과 검정을 번갈아, 숫자가 하나 작은 카드를 올려요.</li>
+        <li>빈 줄에는 K만 놓을 수 있어요.</li>
+        <li>카드를 끌어다 놓거나, 한 번 눌러서 알맞은 자리로 보내요.</li>
+        <li>왼쪽 위 더미를 누르면 카드를 뽑아요.</li>
+      </ul>
+      <table>
+        <tr><td>더미 → 줄</td><td>+5</td></tr>
+        <tr><td>위 칸에 올리기</td><td>+10</td></tr>
+        <tr><td>뒤집힌 카드 펴기</td><td>+5</td></tr>
+        <tr><td>위 칸 → 줄</td><td>−15</td></tr>
+        <tr><td>더미 다시 넘기기</td><td>−50 (3장은 −20)</td></tr>
+        <tr><td>승리 시간 보너스</td><td>120000 ÷ 초 (최대 2000)</td></tr>
+      </table>
+      <p class="keys">단축키 — Z 되돌리기 · 스페이스 뽑기 · H 힌트 · N 새 게임</p>
+    </details>
+    <button class="btn primary wide" data-close>닫기</button>
+  </div>
+</div>
+
+<div class="modal" id="m-win">
+  <div class="sheet win">
+    <svg class="win-ico" viewBox="0 0 32 32"><use href="#cone"/></svg>
+    <h2>축하해요!</h2>
+    <p>52장을 모두 제자리에 올렸어요.</p>
+    <div class="grid">
+      <div><span>카드 점수</span><b id="w-base">0</b></div>
+      <div><span>시간 보너스</span><b id="w-bonus">0</b></div>
+      <div><span>걸린 시간</span><b id="w-time">0:00</b></div>
+      <div><span>이동</span><b id="w-moves">0</b></div>
+    </div>
+    <div class="total"><span>최종 점수</span><b id="w-total">0</b><i id="w-rec">새 기록!</i></div>
+    <p class="best" id="w-best"></p>
+    <div class="row">
+      <button class="btn primary" id="w-new">새 게임</button>
+      <button class="btn ghost" id="w-watch">구경하기</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/engine.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

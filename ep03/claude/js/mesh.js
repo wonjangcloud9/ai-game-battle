@@ -7,7 +7,7 @@
   /* Material ids travel in the colour alpha byte; the lit shader branches on them. */
   SD.MAT = {
     MATTE: 0, GLOSS: 1, EMISSIVE: 2, ROAD: 3, ATLAS: 4, GLASS: 5, RUBBER: 6, FOLIAGE: 7, METAL: 8,
-    PAINT: 9, SAND: 10, PAD: 11, CHECKER: 12, CROWD: 13, FLAG: 14, LIGHT: 15, GRASS: 16, ROCK: 17, CLOUD: 18
+    PAINT: 9, SAND: 10, PAD: 11, CHECKER: 12, CROWD: 13, FLAG: 14, LIGHT: 15, GRASS: 16, ROCK: 17, CLOUD: 18, BUILD: 19, LAVA: 20, NEON: 21, ICE: 22, SIGNLIT: 23, TILE: 24, SNOW: 25
   };
   SD.VERTEX_STRIDE = 36;
 

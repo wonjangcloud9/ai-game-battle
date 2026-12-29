@@ -44,8 +44,9 @@
     ]
   };
 
-  function Track(spec) {
+  function Track(spec, map) {
     this.spec = spec || SD.TRACK_SPEC;
+    this.map = map || null;
     this.build();
   }
 
@@ -74,6 +75,7 @@
     var det = dax * dby - day * dbx;
     var lenA = (-e0[0] * dby + e0[1] * dbx) / det;
     var lenB = (-dax * e0[1] + day * e0[0]) / det;
+    if (!segs.some(function (q) { return q.free; })) lenA = lenB = 0;   // rounded polygons close by construction
     this.freeLens = [lenA, lenB];
     this.turnTotal = e0[2] / DEG;
 
@@ -209,6 +211,14 @@
     this.pads = spec.pads.map(function (p) {
       return { s: self.sOf(p[0], p[1]), d: p[2], len: p[3], halfW: 2.1 };
     });
+    // ---- 9. gimmicks: jump ramps, ice sheets, item rows
+    var mp = this.map || {};
+    this.ramps = (mp.ramps || []).map(function (r) { return { s: self.sOf(r[0], r[1]), d: r[2], len: r[3] ? 5 : 8, halfW: r[3] ? 4.4 : 3.6, h: r[3] ? 0.9 : 1.55, kind: r[3] || 'ramp' }; });
+    this.mud = (mp.mud || []).map(function (r) { return { s: self.sOf(r[0], r[1]), d: r[2], len: r[3], halfW: r[4] }; });
+    this.haz = (mp.haz || []).map(function (h) { return { kind: h[0], s: self.sOf(h[1], h[2]), amp: h[3], period: h[4], phase: h[5] }; });
+    this.gravity = mp.gravity || 26;
+    this.ice = (mp.ice || []).map(function (r) { return { s: self.sOf(r[0], r[1]), d: r[2], len: r[3], halfW: r[4] }; });
+    this.rows = (mp.rows || []).map(function (r) { return self.sOf(r[0], r[1]); });
   };
 
   Track.prototype._smooth = function (arr, radius) {
@@ -261,6 +271,29 @@
     i = ((i % N) + N) % N;
     var j = i + 1 === N ? 0 : i + 1;
     return this.py[i] + (this.py[j] - this.py[i]) * f;
+  };
+
+  /** The ramp under (s, d), or null. */
+  Track.prototype.rampAt = function (s, d) {
+    for (var i = 0; i < this.ramps.length; i++) {
+      var r = this.ramps[i], rel = this.delta(s, r.s);
+      if (rel >= 0 && rel <= r.len && Math.abs(d - r.d) < r.halfW + 0.35) return r;
+    }
+    return null;
+  };
+  Track.prototype.iceAt = function (s, d) {
+    for (var i = 0; i < this.ice.length; i++) {
+      var r = this.ice[i], rel = this.delta(s, r.s);
+      if (rel >= 0 && rel <= r.len && Math.abs(d - r.d) < r.halfW) return true;
+    }
+    return false;
+  };
+  Track.prototype.mudAt = function (s, d) {
+    for (var i = 0; i < this.mud.length; i++) {
+      var r = this.mud[i], rel = this.delta(s, r.s);
+      if (rel >= 0 && rel <= r.len && Math.abs(d - r.d) < r.halfW) return true;
+    }
+    return false;
   };
 
   /** Interpolated sample of any per-sample array at distance s. */

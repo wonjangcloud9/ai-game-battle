@@ -26,9 +26,13 @@
     startBoostTime: 1.5,
     gravity: 26,
     radius: 1.05,
+    draftTop: 1.075, draftNeed: 0.7,     // slipstream: speed bonus, seconds behind a rival to earn it
+    trickTime: 1.05,                     // landing burst after a mid-air trick
+    spinTime: 1.15,
     speedUnit: 4.2           // m/s -> the number shown on the speedometer
   };
 
+  var SPUN = { throttle: 0, brake: 0, turn: 0, drift: false, boost: false };
   var loc = { i: 0, s: 0, d: 0, y: 0 };
 
   function Kart(track, index) {
@@ -61,6 +65,10 @@
     this.boostT = 0; this.kickT = 0; this.padT = 0; this.padCool = 0;
     this.grounded = true; this.offroad = false; this.wallCool = 0;
     this.accelVis = 0;
+    this.airT = 0; this.jumped = false; this.tricked = false; this.trickVis = 0; this.trickDir = 1; this.trickT = 0; this.driftPrev = false; this.onRamp = false;
+    this.onIce = false; this.draft = 0; this.draftOn = false;
+    this.spinT = 0; this.spinVis = 0; this.safeT = 0; this.shieldT = 0; this.shrinkT = 0; this.magnetT = 0; this.scale = 1;
+    this.items = []; this.rollT = 0; this.rollItem = null;
     // visuals
     this.roll = 0; this.pitch = 0; this.hop = 0; this.hopV = 0;
     this.wheelSpin = 0; this.steerVis = 0; this.headYaw = 0;
@@ -73,6 +81,7 @@
   K.heading = function () { return this.course + this.slip; };
   K.boostAmount = function () {       // 0..1 intensity for effects
     if (this.boostT > 0) return 1;
+    if (this.trickT > 0) return 0.85;
     if (this.padT > 0) return 0.8;
     if (this.kickT > 0) return 0.5;
     return 0;
@@ -103,6 +112,10 @@
   /** inp: { throttle 0..1, brake 0..1, turn -1..1 (+ = left), drift bool, boost bool (edge) } */
   K.update = function (dt, inp) {
     var t = this.track, sp = this.speed, spBefore = sp;
+    var pressed = inp.drift && !this.driftPrev;
+    this.driftPrev = inp.drift;
+    this.trickBuf = pressed ? 0.28 : Math.max(0, (this.trickBuf || 0) - dt);     // a press just before take-off still counts
+    if (this.spinT > 0) { inp = SPUN; sp = SD.damp(sp, 0, 1.5, dt); }
 
     // ---- steering feel
     var tgt = SD.clamp(inp.turn, -1, 1);
@@ -113,9 +126,11 @@
     // ---- boosts
     if (inp.boost) this.useBoost();
     var boosting = this.boostT > 0, padding = this.padT > 0, kicking = this.kickT > 0;
-    var bm = boosting ? C.boostTop : (padding ? C.padTop : (kicking ? C.kickTop : 1));
+    var bm = boosting ? C.boostTop : (this.trickT > 0 ? C.padTop : padding ? C.padTop : (kicking ? C.kickTop : 1));
     var surf = this.offroad ? ((boosting || padding) ? 0.86 : C.offroadTop) : 1;
-    var top = C.topSpeed * this.topMult * bm * surf * (this.drifting ? C.driftTopMult : 1);
+    if (this.onMud && !boosting) surf *= 0.66;
+    var top = C.topSpeed * this.topMult * bm * surf * (this.drifting ? C.driftTopMult : 1) *
+      (this.draftOn ? C.draftTop : 1) * (this.shrinkT > 0 ? 0.74 : 1) * (this.magnetT > 0 ? 1.24 : 1);
 
     // ---- drift state
     if (!this.drifting) {
@@ -131,7 +146,7 @@
       if (inp.throttle > 0.01 && !(inp.brake > 0.01 && sp > 1)) {
         if (sp < 0) sp = Math.min(0, sp + C.brake * dt);
         else if (sp < top) {
-          var r = sp / top, push = C.accel * (boosting ? 2.0 : ((padding || kicking) ? 1.5 : 1)) * inp.throttle;
+          var r = sp / top, push = C.accel * (boosting ? 2.0 : ((padding || kicking || this.trickT > 0 || this.magnetT > 0) ? 1.5 : 1)) * (this.onIce ? 0.75 : 1) * inp.throttle;
           sp = Math.min(top, sp + (push * (1 - r * r * r) + 1.6) * dt);
         }
       } else if (inp.brake > 0.01) {
@@ -141,7 +156,7 @@
         sp -= sp * C.coast * dt;
         sp = SD.approach(sp, 0, 1.2 * dt);
       }
-      if (sp > top) sp = Math.max(top, sp - (sp - top) * (this.offroad ? 3.4 : 1.9) * dt - 1.0 * dt);
+      if (sp > top) sp = Math.max(top, sp - (sp - top) * (this.offroad || this.onMud ? 3.4 : 1.9) * dt - 1.0 * dt);
     }
 
     // ---- turning
@@ -158,10 +173,14 @@
       yaw = this.steer * cap * SD.clamp01(asp / 3.5) * (sp < 0 ? -1 : 1);
       slipT = this.steer * 0.11 * SD.clamp01(asp / C.topSpeed);
     }
-    if (!this.grounded) yaw *= 0.35;
+    if (this.onIce && this.grounded) {                             // ice: the nose turns, the kart mostly does not
+      yaw *= this.drifting ? 0.72 : 0.5;
+      slipT += this.steer * 0.3;
+    }
+    if (!this.grounded) yaw *= t.gravity < 20 ? 0.62 : 0.35;      // thrusters help on the moon
     this.yawRate = yaw;
     this.course += yaw * dt;
-    this.slip = SD.damp(this.slip, slipT, this.drifting ? 7.5 : 5.5, dt);
+    this.slip = SD.damp(this.slip, slipT, this.onIce ? 3 : (this.drifting ? 7.5 : 5.5), dt);
 
     // ---- move
     var dx = Math.sin(this.course), dz = Math.cos(this.course);
@@ -195,17 +214,39 @@
 
     // ---- height: ride the surface, leave it only if it drops away faster than gravity
     var gy = loc.y, slope = t.slope[i];
+    this.onIce = t.ice.length > 0 && this.grounded && t.iceAt(loc.s, loc.d);
+    this.onMud = t.mud.length > 0 && this.grounded && t.mudAt(loc.s, loc.d);
+    var ramp = t.ramps.length ? t.rampAt(loc.s, loc.d) : null;
+    if (ramp) {
+      var rf = t.delta(loc.s, ramp.s) / ramp.len;
+      gy += ramp.h * rf; slope += ramp.h / ramp.len;
+      this.onRamp = this.grounded; this.rampKind = ramp.kind;
+    } else if (this.onRamp) {                                      // off the lip: launch
+      this.onRamp = false;
+      if (sp > 14 && Math.cos(this.course - t.hd[i]) > 0.5) {
+        this.launch(this.rampKind === 'jelly' ? 11.5 + sp * 0.12 : (t.gravity < 20 ? 4.4 + sp * 0.14 : 5.6 + sp * 0.17), this.rampKind);
+      }
+    }
     var along = Math.cos(this.course - t.hd[i]);
     var gvy = slope * sp * along;
-    this.vy -= C.gravity * dt;
+    this.vy -= t.gravity * dt;
     this.y += this.vy * dt;
     if (this.y <= gy + 0.03) {
-      if (!this.grounded) { this.grounded = true; this.hopV = -Math.min(3, (gvy - this.vy) * 0.25); this.events.push({ type: 'land', v: gvy - this.vy }); }
+      if (!this.grounded) { this.grounded = true; this.hopV = -Math.min(3, (gvy - this.vy) * 0.25); this.events.push({ type: 'land', v: gvy - this.vy }); this._touchdown(); }
       this.y = gy; this.vy = gvy;
     } else if (this.y - gy > 0.14) {
       this.grounded = false;
     }
-    this.groundPitch = Math.atan(slope) * along;
+    if (!this.grounded) {
+      this.airT += dt;
+      if (this.jumped && !this.tricked && this.trickBuf > 0 && this.airT > 0.05) {
+        this.tricked = true; this.trickVis = 0.0001; this.trickDir = tgt < 0 ? -1 : 1;
+        this.events.push({ type: 'trick' });
+      }
+    } else this.airT = 0;
+    if (this.trickVis > 0) { this.trickVis += dt * 11.5; if (this.trickVis >= SD.TAU) this.trickVis = 0; }
+    var gp = this.grounded ? Math.atan(slope) * along : SD.clamp(this.vy * 0.022, -0.22, 0.28);
+    this.groundPitch = SD.damp(this.groundPitch, gp, 24, dt);
     this.groundRoll = -Math.atan(slope) * Math.sin(this.course - t.hd[i]);
 
     // ---- booster gauge
@@ -243,6 +284,13 @@
     if (this.boostT > 0) this.boostT -= dt;
     if (this.kickT > 0) this.kickT -= dt;
     if (this.padT > 0) this.padT -= dt;
+    if (this.trickT > 0) this.trickT -= dt;
+    if (this.safeT > 0) this.safeT -= dt;
+    if (this.shieldT > 0) this.shieldT -= dt;
+    if (this.shrinkT > 0) this.shrinkT -= dt;
+    if (this.magnetT > 0) this.magnetT -= dt;
+    if (this.spinT > 0) { this.spinT -= dt; this.spinVis = Math.max(0, this.spinT) / C.spinTime * SD.TAU * 2; } else this.spinVis = 0;
+    this.scale = SD.damp(this.scale, this.shrinkT > 0 ? 0.6 : 1, 9, dt);
     if (this.wallCool > 0) this.wallCool -= dt;
 
     // ---- visuals (springy body, spinning wheels, opposite lock)
@@ -258,6 +306,28 @@
     this.headYaw = SD.damp(this.headYaw, SD.clamp(this.steer * 0.35 - this.slip * 0.5, -0.6, 0.6), 6, dt);
 
     this.speed = sp;
+  };
+
+  /** Leave the ground with upward speed vy: off a ramp, a jelly or a whirlwind. */
+  K.launch = function (vy, how) {
+    this.vy = vy; this.grounded = false; this.jumped = true; this.tricked = false; this.airT = 0; this.onRamp = false;
+    if (this.drifting) this.endDrift(false);
+    this.events.push({ type: 'jump', how: how });
+  };
+  K._touchdown = function () {
+    if (this.jumped && this.tricked) { this.trickT = C.trickTime; if (this.track.gravity < 20 && this.stock < C.maxStock) this.gauge = Math.min(1, this.gauge + 0.3); this.events.push({ type: 'trickLand' }); }
+    this.jumped = this.tricked = false; this.trickVis = 0;
+  };
+  /** Something hit this kart. Returns 'block' (shield ate it), 'hit' or '' (already spinning / just recovered). */
+  K.spinOut = function () {
+    if (this.shieldT > 0) { this.shieldT = 0; this.safeT = 0.8; this.events.push({ type: 'block' }); return 'block'; }
+    if (this.spinT > 0 || this.safeT > 0 || this.finished) return '';
+    this.spinT = C.spinTime; this.safeT = C.spinTime + 1.6; this.hopV = 4.5;
+    this.boostT = this.padT = this.kickT = this.trickT = this.magnetT = 0;
+    if (this.drifting) this.endDrift(false);
+    this.speed *= 0.45;
+    this.events.push({ type: 'spin' });
+    return 'hit';
   };
 
   /** Resolve overlap between two karts (equal mass discs). Returns the impact speed, or 0. */

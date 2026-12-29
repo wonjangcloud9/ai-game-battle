@@ -15,6 +15,9 @@
     this.track = track;
     this.laps = opts.laps || 3;
     this.difficulty = opts.difficulty === undefined ? 1 : opts.difficulty;
+    this.assist = opts.assist !== false;             // "AI 봐주기": rivals ease off when ahead of the player
+    this.mode = opts.mode || 'speed';                // speed | item | time (alone against the clock)
+    this.racer = opts.racer || 0;
     this.rng = new SD.RNG(opts.seed || ((Date.now() & 0xffff) + 17));
     this.karts = [];
     this.ai = [];
@@ -29,7 +32,7 @@
   var R = Race.prototype;
 
   R._setup = function () {
-    var t = this.track, n = SD.RACERS.length, D = SD.DIFFICULTY[this.difficulty], rng = this.rng, i;
+    var t = this.track, n = this.mode === 'time' ? 1 : SD.RACERS.length, D = SD.DIFFICULTY[this.difficulty], rng = this.rng, i;
     // AI line-up: shuffle who starts where, the player takes the last slot
     var slots = [];
     for (i = 1; i < n; i++) slots.push(i);
@@ -37,12 +40,14 @@
     slots.push(0);
     for (i = 0; i < n; i++) {
       var k = new SD.Kart(t, i);
-      k.racer = SD.RACERS[i];
+      k.racerIdx = i === 0 ? this.racer : (i === this.racer ? 0 : i);
+      k.racer = SD.RACERS[k.racerIdx];
       k.isPlayer = i === 0;
+      k.name = i === 0 ? '나' : k.racer.name;
       this.karts.push(k);
     }
     for (var g = 0; g < n; g++) {
-      var kart = this.karts[slots[g]], slot = SD.gridSlot(t, g);
+      var kart = this.karts[slots[g]], slot = SD.gridSlot(t, n === 1 ? 0 : g);
       kart.reset(slot.s, slot.d);
       kart.gridPos = g; kart.gridD = slot.d;
       kart.rank = g + 1;
@@ -63,6 +68,8 @@
     this.ai[0] = new SD.AIDriver(this.player, 0.7, rng);       // used after the flag (and for demo laps)
     this.ai[0].launchDelay = 0; this.ai[0].bias = 0;
     this.order = this.karts.slice();
+    this.items = this.mode === 'item' ? new SD.ItemField(this) : null;
+    this.hazards = t.haz.length ? new SD.Hazards(this) : null;
     this._rank();
   };
 
@@ -85,13 +92,17 @@
           var gap = k.dist - pdist, band = 1;
           if (gap > 20) band = 1 - Math.min(D.slow, (gap - 20) / 650);
           else if (gap < -30) band = 1 + Math.min(D.fast, (-gap - 30) / 600);
-          k.topMult = k.baseTop * band;
+          k.topMult = k.baseTop * (this.assist ? band : 1);
         }
-        inp = this.ai[i].think(dt, karts, this.time);
+        inp = this.ai[i].think(dt, karts, this.time, this);
         if (k.finished) { inp.boost = false; inp.throttle = Math.min(inp.throttle, k.speed > 17 ? 0 : 0.7); inp.drift = false; }
       }
       k.update(dt, inp);
     }
+
+    this._draft(dt);
+    if (this.hazards) this.hazards.update(dt);
+    if (this.items) this.items.update(dt, playerInput, autopilot);
 
     // kart-to-kart contact
     for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) {
@@ -120,11 +131,30 @@
     }
     // everyone else is home and the player is nowhere near: call it so the race always ends
     var pl = this.player;
-    if (!pl.finished && this.finishedCount >= n - 1 && this.time - this.lastFinish > 25) {
+    if (n > 1 && !pl.finished && this.finishedCount >= n - 1 && this.time - this.lastFinish > 25) {
       pl.finished = true; pl.finishTime = this.time; pl.finishPos = ++this.finishedCount; this.playerFinished = true;
       this.events.push({ type: 'finish', kart: pl, pos: pl.finishPos, time: this.time, timeout: true });
     }
     this._rank();
+  };
+
+  /** Slipstream: sit close behind a rival at speed and the air opens up. */
+  R._draft = function (dt) {
+    var karts = this.karts, t = this.track, n = karts.length;
+    for (var i = 0; i < n; i++) {
+      var k = karts[i], on = false;
+      if (k.speed > 21 && !k.drifting && k.grounded && k.spinT <= 0 && !k.finished) {
+        for (var j = 0; j < n; j++) {
+          if (j === i) continue;
+          var o = karts[j], a = t.delta(o.s, k.s);
+          if (a > 2.2 && a < 17 && Math.abs(o.d - k.d) < 1.7 && o.speed > 16) { on = true; break; }
+        }
+      }
+      k.draft = SD.clamp(k.draft + (on ? dt : -dt * 1.3), 0, C.draftNeed + 0.75);
+      var was = k.draftOn;
+      k.draftOn = was ? k.draft > 0.05 : k.draft > C.draftNeed;
+      if (k.draftOn && !was) k.events.push({ type: 'draft' });
+    }
   };
 
   R._rank = function () {
@@ -146,7 +176,7 @@
     var total = this.laps * this.track.length, time = this.time;
     return this.order.map(function (k, i) {
       var tt = k.finished ? k.finishTime : time + Math.max(0, total - k.dist) / Math.max(18, C.topSpeed * (k.baseTop || 1) * 0.9);
-      return { pos: i + 1, name: k.racer.name, isPlayer: k.isPlayer, time: tt, finished: k.finished, best: k.bestLap, color: k.racer.primary };
+      return { pos: i + 1, name: k.name, id: k.index, isPlayer: k.isPlayer, time: tt, finished: k.finished, best: k.bestLap, color: k.racer.primary };
     }).sort(function (a, b) { return a.time - b.time; }).map(function (r, i) { r.pos = i + 1; return r; });
   };
 

@@ -15,6 +15,10 @@ uniform vec3 uAmbSky;
 uniform vec3 uAmbGnd;
 uniform vec4 uFog;      // x density, y max amount, z exposure, w unused
 uniform float uTime;
+uniform vec3 uSkyLow;
+uniform vec3 uCloudA;
+uniform vec3 uCloudB;
+uniform vec4 uSkyP;     // x cloud amount, y stars, z aurora, w sun / moon disc
 
 vec3 skyBase(vec3 d) {
   float h = max(d.y, 0.0);
@@ -119,6 +123,14 @@ uniform float uShadowTexel;
 uniform vec4 uRoad;       // x half width, y dash period, z track length
 uniform vec3 uLights;     // start lights: 0 off, 1 red, 2 green
 uniform vec4 uTint;       // rgb added glow colour, a amount (per draw)
+uniform float uGhost;     // > 0: see-through time-attack ghost
+uniform vec3 uRoadCol;
+uniform vec3 uLineCol;
+uniform vec4 uNight;      // x lamp spacing (m), y lamp pools, z headlight, w glowing road edges
+uniform vec3 uLampCol;
+uniform float uWet;
+uniform vec3 uHeadPos;
+uniform vec3 uHeadDir;
 out vec4 fragColor;
 ${ENV}
 float shadowAt() {
@@ -135,6 +147,7 @@ float shadowAt() {
   s *= 0.25;
   return mix(s, 1.0, smoothstep(0.8, 1.0, edge));
 }
+float gRoadGlow = 0.0;
 vec3 roadColor(vec2 uv, vec2 fw) {
   float x = uv.x;
   float s = uv.y;
@@ -143,7 +156,7 @@ vec3 roadColor(vec2 uv, vec2 fw) {
   float ay = max(fw.y, 0.0005);
   float grain = vnoise(uv * 4.3) * 0.45 + vnoise(uv * 19.0) * 0.55;
   float detail = clamp(1.0 - max(fw.x, fw.y) * 4.0, 0.0, 1.0);
-  vec3 c = vec3(0.058, 0.062, 0.074) * (1.0 + (grain - 0.5) * 0.36 * detail);
+  vec3 c = uRoadCol * (1.0 + (grain - 0.5) * 0.36 * detail);
   c *= 1.0 - 0.16 * exp(-pow(x / (hw * 0.62), 2.0) * 3.0);                      // rubbered-in racing groove
   float edge = 1.0 - smoothstep(0.12 - ax, 0.12 + ax, abs(abs(x) - (hw - 0.6)));
   float ph = fract(s / uRoad.y);
@@ -151,7 +164,8 @@ vec3 roadColor(vec2 uv, vec2 fw) {
   float on = smoothstep(0.0, dy, ph) * (1.0 - smoothstep(0.4, 0.4 + dy, ph));
   on = mix(on, 0.4, clamp(dy * 2.5, 0.0, 1.0));
   float dash = (1.0 - smoothstep(0.1 - ax, 0.1 + ax, abs(x))) * on;
-  c = mix(c, vec3(0.80, 0.80, 0.76), max(edge, dash) * 0.9);
+  c = mix(c, uLineCol, max(edge, dash) * 0.9);
+  gRoadGlow = edge * uNight.w;
   if (s < 2.5) {                                                                  // start / finish chequers
     vec2 q = floor(vec2((x + hw) / 1.25, s / 1.25));
     float ck = mod(q.x + q.y, 2.0);
@@ -161,6 +175,10 @@ vec3 roadColor(vec2 uv, vec2 fw) {
   return c;
 }
 void main() {
+  if (uGhost > 0.0) {                                            // screen-door transparency keeps the depth buffer honest
+    vec2 gp = floor(gl_FragCoord.xy * 0.5);
+    if (mod(gp.x + gp.y, 2.0) < 0.5) discard;
+  }
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCamPos - vWorld);
   vec3 albedo = pow(vColor, vec3(2.2));
@@ -173,7 +191,7 @@ void main() {
   float wrap = 0.0;
   float refl = 0.0;
   if (vMat == 3) {
-    albedo = roadColor(vUV, abs(uvDx) + abs(uvDy)); gloss = 0.1; shin = 10.0;
+    albedo = roadColor(vUV, abs(uvDx) + abs(uvDy)); gloss = 0.1 + uWet * 0.5; shin = 10.0 + uWet * 40.0; rim = uWet * 1.2; emis = gRoadGlow * 0.85;
   } else if (vMat == 1) {
     gloss = 0.9; shin = 90.0; rim = 0.5; refl = 0.075;
   } else if (vMat == 2) {
@@ -212,12 +230,64 @@ void main() {
     albedo *= 0.9 + 0.2 * vnoise(vWorld.xz * 1.4);
   } else if (vMat == 17) {
     albedo *= 0.86 + 0.28 * vnoise(vWorld.xz * 0.9 + vWorld.y * 0.7);
+  } else if (vMat == 19) {                                         // tower facade: a grid of windows, some of them lit
+    vec2 g = vec2(vUV.x / 2.3, vUV.y / 3.1);
+    vec2 id = floor(g);
+    vec2 q = fract(g);
+    vec2 aw = abs(uvDx) + abs(uvDy);
+    float far = clamp(max(aw.x, aw.y) * 0.9, 0.0, 1.0);
+    float win = step(0.2, q.x) * step(q.x, 0.82) * step(0.26, q.y) * step(q.y, 0.8);
+    float r = hash21(id + floor(vColor.rg * 57.0));
+    float lit = step(0.52, r) * (0.55 + 0.45 * hash21(id * 1.7 + 3.1));
+    vec3 wc = mix(vec3(1.0, 0.72, 0.36), vec3(0.45, 0.8, 1.0), step(0.8, r));
+    wc = mix(wc, vec3(1.0, 0.35, 0.75), step(0.95, r));
+    albedo = mix(albedo, mix(vec3(0.02, 0.03, 0.07), wc, lit), mix(win, 0.38, far));
+    emis = mix(win * lit * 0.8, 0.2, far); refl = 0.05 * win;
+  } else if (vMat == 20) {                                       // running lava
+    vec2 p = vUV * 0.55;
+    float n1 = vnoise(p + vec2(0.0, uTime * 0.55)) * 0.6 + vnoise(p * 2.7 + vec2(uTime * 0.2, uTime * 0.9)) * 0.4;
+    albedo = mix(vec3(0.42, 0.02, 0.0), vec3(1.0, 0.24, 0.01), smoothstep(0.25, 0.55, n1));
+    albedo = mix(albedo, vec3(1.0, 0.78, 0.18), smoothstep(0.58, 0.8, n1));
+    emis = 1.0;
+  } else if (vMat == 21) {                                       // neon tube: uv.x phase, uv.y pulse depth
+    float pulse = 1.0 - vUV.y * (0.5 + 0.5 * sin(uTime * 5.0 - vUV.x));
+    albedo *= pulse; emis = 0.35 + 0.65 * pulse;
+  } else if (vMat == 22) {                                       // ice sheet
+    float n2 = vnoise(vWorld.xz * 0.9) * 0.6 + vnoise(vWorld.xz * 3.1) * 0.4;
+    float crack = 1.0 - smoothstep(0.0, 0.035, abs(vnoise(vWorld.xz * 0.55 + 7.0) - 0.5));
+    albedo = mix(vec3(0.16, 0.5, 0.78), vec3(0.62, 0.88, 1.0), n2) + crack * 0.35;
+    gloss = 1.1; shin = 120.0; rim = 1.0; refl = 0.22;
+  } else if (vMat == 23) {                                       // back-lit sign
+    albedo = pow(textureGrad(uAtlas, vUV, uvDx, uvDy).rgb, vec3(2.2)); emis = 0.62;
+  } else if (vMat == 24) {                                       // roof tiles: ridges run down the slope
+    float rd = abs(fract(vUV.x * 1.7) - 0.5) * 2.0;
+    float rw = step(0.86, fract(vUV.y * 1.3));
+    albedo *= 0.62 + 0.55 * rd - 0.18 * rw; gloss = 0.22; shin = 18.0;
+  } else if (vMat == 25) {                                       // snow: soft, with a little glitter
+    float gl2 = hash21(floor(vWorld.xz * 9.0) + floor(vWorld.y * 9.0));
+    wrap = 0.35; albedo *= 0.95 + 0.07 * vnoise(vWorld.xz * 0.8);
+    gloss = step(0.985, gl2) * 1.6; shin = 6.0;
   }
   float ndl = dot(N, uSunDir);
   float diff = max((ndl + wrap) / (1.0 + wrap), 0.0);
   float sh = shadowAt();
   vec3 amb = mix(uAmbGnd, uAmbSky, N.y * 0.5 + 0.5);
   vec3 col = albedo * (amb + uSunCol * diff * sh);
+  if (uNight.y > 0.0 && vMat == 3) {                             // pools of light under the street lamps
+    float glow = 0.0, cell = floor(vUV.y / uNight.x);
+    for (int q = -1; q <= 1; q++) {                              // neighbours too, so no pool is cut off at a cell edge
+      float c = cell + float(q);
+      vec2 dl = vec2((vUV.y - (c + 0.5) * uNight.x) * 0.8, vUV.x - (mod(c, 2.0) < 0.5 ? 1.0 : -1.0) * uRoad.x * 0.62);
+      glow += exp(-dot(dl, dl) * 0.035);
+    }
+    col += (albedo + 0.02) * uLampCol * uNight.y * 6.0 * glow;
+  }
+  if (uNight.z > 0.0) {                                          // the player's headlights
+    vec3 hv = vWorld - uHeadPos;
+    float hd = length(hv);
+    float cone = smoothstep(0.86, 0.97, dot(hv / max(hd, 0.01), uHeadDir));
+    col += albedo * vec3(1.0, 0.93, 0.78) * cone * uNight.z * 5.0 / (1.0 + hd * hd * 0.006) * smoothstep(3.0, 13.0, hd) * (0.35 + 0.65 * max(dot(N, -uHeadDir), N.y * 0.6));
+  }
   vec3 Hv = normalize(uSunDir + V);
   float spec = pow(max(dot(N, Hv), 0.0), shin) * gloss * sh * step(0.0, ndl);
   col += uSunCol * spec;
@@ -225,6 +295,7 @@ void main() {
   col += skyBase(reflect(-V, N)) * (fr * rim * 0.55 + refl);
   col = mix(col, albedo * 1.7, emis);
   col += uTint.rgb * uTint.a;
+  if (uGhost > 0.0) col = mix(col, vec3(0.25, 0.85, 1.0), 0.6) * 1.25;
   col = applyFog(col, vWorld);
   fragColor = vec4(toneMap(col), clamp(emis * 0.9 + uTint.a * 0.4 + spec * 0.25, 0.0, 1.0));
 }
@@ -288,20 +359,28 @@ void main() {
   vec3 col = skyBase(d);
   float s = dot(d, uSunDir);
   float disc = smoothstep(0.99925, 0.99965, s);
-  col += uSunCol * disc * 4.0;
+  if (uSkyP.w < 3.0) disc = smoothstep(0.9987, 0.9989, s);       // a moon is a bigger, softer disc
+  col += mix(uSunCol, normalize(uSunCol + 0.001) * 0.55, step(uSkyP.w, 3.0)) * disc * uSkyP.w;
   float glow = disc;
+  if (uSkyP.y > 0.0 && d.y > 0.02) {
+    vec2 sp = d.xz / (d.y + 0.35) * 46.0;
+    float sr = hash21(floor(sp));
+    float st = step(0.965, sr) * (1.0 - smoothstep(0.05, 0.42, length(fract(sp) - 0.5)));
+    st *= 0.6 + 0.4 * sin(uTime * (1.5 + sr * 40.0) + sr * 90.0);
+    col += vec3(0.75, 0.85, 1.0) * st * uSkyP.y * smoothstep(0.02, 0.25, d.y);
+  }
   if (d.y > 0.0) {
     vec2 uv = d.xz / (d.y + 0.14) * 0.85 + uTime * vec2(0.0065, 0.0021);
     float n = fbm(uv);
-    float cov = smoothstep(0.5, 0.74, n);
+    float cov = smoothstep(0.5 - (uSkyP.x - 1.0) * 0.5, 0.74, n);
     float n2 = fbm(uv + uSunDir.xz * 0.14);
     float lit = clamp(0.6 + (n - n2) * 2.6, 0.0, 1.0);
-    vec3 cc = mix(vec3(0.5, 0.6, 0.76), vec3(1.0, 0.98, 0.93), lit) * 1.15;
+    vec3 cc = mix(uCloudA, uCloudB, lit) * 1.15;
     float fade = smoothstep(0.0, 0.2, d.y);
-    col = mix(col, cc, cov * fade * 0.94);
+    col = mix(col, cc, cov * fade * 0.94 * min(uSkyP.x, 1.0));
     glow *= 1.0 - cov;
   } else {
-    col = mix(col, vec3(0.02, 0.2, 0.42), smoothstep(0.0, -0.08, d.y));
+    col = mix(col, uSkyLow, smoothstep(0.0, -0.08, d.y));
   }
   fragColor = vec4(toneMap(col), glow);
 }
@@ -326,6 +405,11 @@ precision highp float;
 in vec3 vWorld;
 in float vH;
 out vec4 fragColor;
+uniform vec3 uSea0;
+uniform vec3 uSea1;
+uniform vec3 uSea2;
+uniform vec3 uSea3;
+uniform vec4 uSeaP;      // x 1 = lava, y foam amount
 ${ENV}
 vec2 grad(vec2 p) {
   float e = 0.35;
@@ -339,13 +423,26 @@ void main() {
   float dist = length(toCam);
   vec3 V = toCam / dist;
   float amp = 1.0 / (1.0 + dist * 0.012);
+  if (uSeaP.x > 0.5) {
+    float w = vnoise(p * 0.05 + t * 0.03) * 3.0;
+    float a = vnoise(p * 0.11 + vec2(t * 0.09 + w, t * 0.05)) * 0.62 + vnoise(p * 0.37 + vec2(-t * 0.11, t * 0.13 + w)) * 0.38;
+    float crust = smoothstep(0.42, 0.58, a);
+    float vein = 1.0 - smoothstep(0.0, 0.09, abs(a - 0.5));
+    vec3 lv = mix(uSea1, uSea2 * 0.5, crust);
+    lv = mix(lv, uSea0 * 1.5, vein * 0.8);
+    lv = mix(lv, uSea0 * 1.2, (1.0 - smoothstep(0.2, 1.6, depth)) * 0.7);
+    lv *= 0.88 + 0.12 * sin(t * 1.6 + w * 4.0);
+    lv = applyFog(lv, vWorld);
+    fragColor = vec4(toneMap(lv), 0.3 + 0.45 * vein);
+    return;
+  }
   vec2 g = grad(p * 0.16 + vec2(t * 0.42, t * 0.15)) + grad(p * 0.43 + vec2(-t * 0.33, t * 0.47)) * 0.7;
   vec3 N = normalize(vec3(-g.x * 0.9 * amp, 1.0, -g.y * 0.9 * amp));
-  vec3 deep = vec3(0.008, 0.13, 0.36);
-  vec3 mid = vec3(0.012, 0.36, 0.52);
-  vec3 shallow = vec3(0.07, 0.72, 0.68);
+  vec3 deep = uSea2;
+  vec3 mid = uSea1;
+  vec3 shallow = uSea0;
   vec3 base = mix(mix(shallow, mid, smoothstep(0.0, 3.2, depth)), deep, smoothstep(2.5, 12.0, depth));
-  base = mix(vec3(0.72, 0.62, 0.36), base, smoothstep(-0.15, 1.0, depth));
+  base = mix(uSea3, base, smoothstep(-0.15, 1.0, depth));
   float ndl = max(dot(N, uSunDir), 0.0);
   vec3 col = base * (uAmbSky * 0.9 + uSunCol * (0.35 + 0.65 * ndl));
   float fres = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
@@ -356,7 +453,7 @@ void main() {
   float f1 = 1.0 - smoothstep(0.0, 0.5, abs(depth - 0.3 - 0.3 * sin(t * 1.2 + wob)));
   float f2 = (1.0 - smoothstep(0.0, 0.3, abs(depth - 1.5 - 0.5 * sin(t * 0.8 + wob + 2.0)))) * 0.45;
   float foam = clamp(f1 + f2, 0.0, 1.0) * step(-0.4, depth) * (0.75 + 0.25 * vnoise(p * 1.7));
-  col = mix(col, vec3(1.25), foam * 0.85);
+  col = mix(col, vec3(1.25), foam * 0.85 * uSeaP.y);
   col = applyFog(col, vWorld);
   fragColor = vec4(toneMap(col), clamp(sp * 0.8, 0.0, 1.0));
 }
@@ -479,6 +576,9 @@ void main() {
       acc += texture(uScene, uv - dir * amt * (float(i) / 9.0)).rgb;
     }
     col = acc * 0.1;
+    float ca = uFx.x * 0.16 * dist;
+    col.r = mix(col.r, texture(uScene, uv - dir * (amt * 0.5 + ca)).r, 0.55);
+    col.b = mix(col.b, texture(uScene, uv - dir * (amt * 0.5 - ca)).b, 0.55);
   } else {
     col = texture(uScene, uv).rgb;
   }
@@ -501,6 +601,60 @@ void main() {
   col *= uGrade.w;
   col += (hash11(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + uFx.w) - 0.5) / 255.0;
   fragColor = vec4(col, 1.0);
+}
+`;
+
+  /* The world being left behind, drawn over the new one. 0 ring opening from the kart, 1 hexagon sweep, 2 soft dissolve. */
+  S.transFrag = `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uOld;
+uniform vec4 uTr;         // x progress 0..1, y kind, z aspect, w time
+uniform vec2 uCen;
+uniform vec3 uColA;
+uniform vec3 uColB;
+out vec4 fragColor;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main() {
+  float p = uTr.x, asp = uTr.z, a;
+  vec2 uv = vUV; vec3 glow = vec3(0.0);
+  if (uTr.y < 0.5) {
+    vec2 v = (vUV - uCen) * vec2(asp, 1.0);
+    float r = length(v), an = atan(v.y, v.x);
+    float far = length(vec2(asp * (0.5 + abs(uCen.x - 0.5)), 0.5 + abs(uCen.y - 0.5))) + 0.25;
+    float e = p * p * (2.2 - 1.2 * p), R = e * far;
+    R += (sin(an * 5.0 + uTr.w * 4.0) * 0.012 + sin(an * 9.0 - uTr.w * 6.0) * 0.007) * smoothstep(0.0, 0.25, R);
+    float d = r - R, on = smoothstep(0.0, 0.05, p) * (1.0 - smoothstep(0.82, 1.0, p));
+    a = smoothstep(-0.004, 0.004, d);
+    a = mix(1.0, a, step(0.0001, p));
+    uv -= v / max(r, 0.001) / vec2(asp, 1.0) * 0.075 * exp(-max(d, 0.0) * 9.0) * on;      // the old world bulges ahead of the ring
+    vec3 c = mix(uColA, uColB, 0.5 + 0.5 * sin(an * 2.0 + uTr.w * 3.0));
+    glow = (vec3(1.0) * exp(-abs(d) * 150.0) + c * exp(-abs(d) * 26.0) * 0.85 + c * exp(-abs(d + 0.09) * 90.0) * 0.4) * on;
+    vec2 cell = vec2(floor(an * 22.0), floor((r - R * 0.92) * 26.0));
+    float sp = step(0.93, h21(cell)) * exp(-abs(d + 0.05) * 13.0);
+    vec2 f = fract(vec2(an * 22.0, (r - R * 0.92) * 26.0)) - 0.5;
+    glow += mix(c, vec3(1.0), 0.6) * sp * smoothstep(0.35, 0.0, length(f)) * on;
+  } else if (uTr.y < 1.5) {
+    vec2 q = vUV * vec2(asp, 1.0) * 7.0, s = vec2(1.0, 1.7320508);
+    vec4 hc = floor(vec4(q, q - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
+    vec4 hh = vec4(q - hc.xy * s, q - (hc.zw + 0.5) * s);
+    bool first = dot(hh.xy, hh.xy) < dot(hh.zw, hh.zw);
+    vec2 l = first ? hh.xy : hh.zw, id = q - l;
+    vec2 al = abs(l); float hx = max(dot(al, s * 0.5), al.x) * 2.0;                       // 0 centre .. 1 edge of the tile
+    float w = (id.x / (asp * 7.0) + (1.0 - id.y / 7.0) * 0.45) / 1.45;
+    float k = clamp((p * 1.5 - w * 1.0) / 0.42 + (h21(id) - 0.5) * 0.16, 0.0, 1.0); k = k * k * (3.0 - 2.0 * k);
+    float edge = 1.04 - k * 1.06;
+    a = k <= 0.0 ? 1.0 : 1.0 - smoothstep(edge - 0.03, edge, hx);
+    uv += l / vec2(asp * 7.0, 7.0) * k * 0.5;
+    float lit = smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.75, 1.0, k));
+    glow = mix(uColA, uColB, vUV.x) * (exp(-abs(hx - edge) * 16.0) * 0.9 + 0.12 * a) * lit + vec3(1.0) * exp(-abs(hx - edge) * 60.0) * lit * 0.7;
+  } else {
+    float k = p * p * (3.0 - 2.0 * p);
+    uv = uCen + (vUV - uCen) * (1.0 - 0.07 * k);
+    a = 1.0 - k;
+  }
+  vec3 o = texture(uOld, clamp(uv, 0.001, 0.999)).rgb;
+  fragColor = vec4(o * a + glow, a);
 }
 `;
 })(typeof window !== 'undefined' ? window : globalThis);

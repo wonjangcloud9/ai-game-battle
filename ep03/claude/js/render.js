@@ -3,18 +3,7 @@
   'use strict';
   var SD = root.SD, GLX = SD.GLX, M = SD.M;
 
-  function norm3(v) { var l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
-
-  /* Lighting / atmosphere. Colours are authored in sRGB and converted once. */
-  SD.ENV = {
-    sunDir: norm3([-0.46, 0.74, 0.5]),
-    sunCol: SD.lin([1.0, 0.96, 0.86]).map(function (v) { return v * 1.18; }),
-    skyTop: SD.lin(SD.hex(0x2d7fe6)),
-    skyHor: SD.lin(SD.hex(0xc4e8ff)),
-    ambSky: SD.lin(SD.hex(0x9fc3ee)).map(function (v) { return v * 0.78; }),
-    ambGnd: SD.lin(SD.hex(0xa89a7a)).map(function (v) { return v * 0.62; }),
-    fog: [0.00125, 0.9, 1.45, 0]
-  };
+  SD.ENV = SD.MAPS[0].env;      // swapped by Renderer.use
 
   var IDENT = M.create();
   var BIAS = new Float32Array([0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1]);
@@ -37,6 +26,7 @@
     this.pSkid = GLX.program(gl, S.skidVert, S.skidFrag, 'skid');
     this.pBright = GLX.program(gl, S.fullVert, S.brightFrag, 'bright');
     this.pBlur = GLX.program(gl, S.fullVert, S.blurFrag, 'blur');
+    this.pTrans = GLX.program(gl, S.fullVert, S.transFrag, 'transition');
     this.pComp = GLX.program(gl, S.fullVert, S.compositeFrag, 'composite');
 
     this.shadowSize = 2048;
@@ -66,17 +56,19 @@
 
   R.addMesh = function (built) { return GLX.mesh(this.gl, built); };
 
-  R.setWorld = function (world, track) {
-    var gl = this.gl, self = this;
-    this.staticMesh = GLX.mesh(gl, world.staticMesh);
-    this.seaMesh = GLX.mesh(gl, world.seaMesh);
-    this.props = world.dynamic.map(function (d) { return { mesh: GLX.mesh(gl, d.built), update: d.update, m: M.create(), noShadow: !!d.noShadow }; });
+  /** Upload a circuit and return its GPU bundle. Nothing on screen changes until use(). */
+  R.upload = function (world, track) {
+    var gl = this.gl, W = { env: world.map.env };
+    W.staticMesh = GLX.mesh(gl, world.staticMesh);
+    W.seaMesh = GLX.mesh(gl, world.seaMesh);
+    W.props = world.dynamic.map(function (d) { return { mesh: GLX.mesh(gl, d.built), update: d.update, m: M.create(), noShadow: !!d.noShadow }; });
     world.staticMesh = null; world.seaMesh = null;      // the GPU owns the geometry now; free ~25 MB of JS memory
+    world.dynamic.forEach(function (d) { d.built = null; });
     var dashes = Math.max(1, Math.round(track.length / 9));
-    this.roadParams = new Float32Array([track.halfWidth, track.length / dashes, track.length, 0]);
+    W.roadParams = new Float32Array([track.halfWidth, track.length / dashes, track.length, 0]);
     // sign atlas
     var cv = document.createElement('canvas');
-    SD.drawAtlas(cv);
+    SD.drawAtlas(cv, world.map);
     var tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -89,8 +81,50 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     var ext = gl.getExtension('EXT_texture_filter_anisotropic');
     if (ext) gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-    this.atlas = tex;
+    W.atlas = tex;
     gl.activeTexture(gl.TEXTURE0);
+    return W;
+  };
+  /** Draw this circuit from now on. Costs nothing: two can be swapped within one frame. */
+  R.use = function (W) {
+    this.W = W; SD.ENV = W.env;
+    this.staticMesh = W.staticMesh; this.seaMesh = W.seaMesh; this.props = W.props; this.roadParams = W.roadParams; this.atlas = W.atlas;
+  };
+  R.drop = function (W) {
+    var gl = this.gl;
+    GLX.freeMesh(gl, W.staticMesh); GLX.freeMesh(gl, W.seaMesh); gl.deleteTexture(W.atlas);
+    W.props.forEach(function (p) { GLX.freeMesh(gl, p.mesh); });
+  };
+
+  // ------------------------------------------------------------ transitions between two worlds
+  /** Off-screen picture of the world being left. */
+  R.oldTarget = function () {
+    if (!this.oldT || this.oldT.w !== this.T.w || this.oldT.h !== this.T.h) { if (this.oldT) GLX.freeTarget(this.gl, this.oldT); this.oldT = GLX.target(this.gl, this.T.w, this.T.h); }
+    return this.oldT;
+  };
+  /** Keep exactly what is on the canvas now (call right after drawing, in the same frame). */
+  R.grab = function () {
+    var gl = this.gl;
+    if (!this.still) {
+      this.still = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.still);
+      [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(function (a) { gl.texParameteri(gl.TEXTURE_2D, a[0], a[1]); });
+    }
+    gl.activeTexture(gl.TEXTURE0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, this.still);
+    gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, this.canvas.width, this.canvas.height, 0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return this.still;
+  };
+  /** Lay the old picture over the canvas, opened up by the transition's shape. */
+  R.overlay = function (tex, p, kind, time, cen, a, b) {
+    var gl = this.gl, q = this.pTrans, u = q.u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(q.prog); gl.bindVertexArray(this.emptyVAO);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.uOld, 0);
+    gl.uniform4f(u.uTr, p, kind, this.canvas.width / this.canvas.height, time % 1000);
+    gl.uniform2f(u.uCen, cen[0], cen[1]); gl.uniform3fv(u.uColA, a); gl.uniform3fv(u.uColB, b);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(null);
   };
 
   // ------------------------------------------------------------ targets
@@ -147,9 +181,12 @@
     gl.uniform4fv(u.uFog, e.fog);
     gl.uniform3fv(u.uCamPos, this.eye);
     gl.uniform1f(u.uTime, time);
+    if (u.uSkyLow) gl.uniform3fv(u.uSkyLow, e.skyLow);
+    if (u.uCloudA) { gl.uniform3fv(u.uCloudA, e.cloudA); gl.uniform3fv(u.uCloudB, e.cloudB); }
+    if (u.uSkyP) gl.uniform4fv(u.uSkyP, e.skyP);
   };
 
-  R.render = function (sc) {
+  R.render = function (sc, into) {
     var gl = this.gl, T = this.T, e = SD.ENV, cam = sc.cam, i, d, u;
     var time = sc.time, draws = sc.draws, nDraws = sc.drawCount;
     this.stats.draws = 0; this.stats.tris = 0;
@@ -233,6 +270,10 @@
     gl.uniform4fv(u.uRoad, this.roadParams);
     gl.uniform3fv(u.uLights, sc.fx.lights);
     gl.uniform4fv(u.uTint, NO_TINT);
+    gl.uniform1f(u.uGhost, 0);
+    gl.uniform3fv(u.uRoadCol, e.road); gl.uniform3fv(u.uLineCol, e.line);
+    gl.uniform4fv(u.uNight, e.night); gl.uniform3fv(u.uLampCol, e.lamp); gl.uniform1f(u.uWet, e.wet);
+    gl.uniform3fv(u.uHeadPos, sc.headPos); gl.uniform3fv(u.uHeadDir, sc.headDir);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shadow.tex); gl.uniform1i(u.uShadowMap, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.uniform1i(u.uAtlas, 1);
     gl.uniformMatrix4fv(u.uModel, false, IDENT);
@@ -249,6 +290,7 @@
       d = draws[i];
       gl.uniformMatrix4fv(u.uModel, false, d.m);
       gl.uniform4fv(u.uTint, d.tint || NO_TINT);
+      gl.uniform1f(u.uGhost, d.ghost ? 1 : 0);
       gl.bindVertexArray(d.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, d.mesh.count);
       this.stats.draws++; this.stats.tris += d.mesh.count / 3;
     }
@@ -259,6 +301,8 @@
       gl.useProgram(pw.prog);
       this._envUniforms(pw, time);
       gl.uniformMatrix4fv(pw.u.uViewProj, false, this.viewProj);
+      gl.uniform3fv(pw.u.uSea0, e.sea[0]); gl.uniform3fv(pw.u.uSea1, e.sea[1]); gl.uniform3fv(pw.u.uSea2, e.sea[2]); gl.uniform3fv(pw.u.uSea3, e.sea[3]);
+      gl.uniform4fv(pw.u.uSeaP, e.seaP);
       gl.bindVertexArray(this.seaMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, this.seaMesh.count);
       this.stats.draws++;
     }
@@ -356,8 +400,8 @@
 
     // ================= 5. composite to the canvas
     var pc = this.pComp, fxv = sc.fx;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into ? into.fb : null);
+    gl.viewport(0, 0, into ? into.w : this.canvas.width, into ? into.h : this.canvas.height);
     gl.useProgram(pc.prog);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.scene.tex); gl.uniform1i(pc.u.uScene, 0);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, B[0].tex); gl.uniform1i(pc.u.uBloom, 2);

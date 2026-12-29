@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>SUNDRIFT GP — 드리프트 카트 레이싱</title>
-<link rel="stylesheet" href="css/style.css">
+<title>선드리프트 GP 2 — 드리프트 카트 레이싱</title>
+<link rel="stylesheet" href="css/style.css?v=20261229">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -14,13 +14,22 @@
   <div id="hud" class="hidden">
     <div id="hud-pos"><span id="pos-num">8</span><span class="suffix">위</span><span class="total">/ <span id="pos-total">8</span></span></div>
     <div id="hud-board"></div>
+    <div id="hud-ta" class="hidden"></div>
+
+    <div id="hud-gap"><span id="gap-a"></span><span id="gap-b"></span></div>
 
     <div id="hud-lap">
       <div class="lap"><span class="lbl">LAP</span><span id="lap-num">1</span><span class="dim">/<span id="lap-total">3</span></span></div>
       <div id="hud-time">0:00.00</div>
       <div id="hud-best" class="dim">BEST --:--.--</div>
+      <div id="hud-mode"></div>
     </div>
     <canvas id="minimap"></canvas>
+
+    <div id="hud-items" class="hidden">
+      <div class="slot big" id="slot0"></div><div class="slot" id="slot1"></div>
+      <div class="ikey"><kbd id="key-item">C</kbd><span id="item-name"></span></div>
+    </div>
 
     <div id="hud-speed"><span id="speed-num">0</span><span class="unit">km/h</span></div>
 
@@ -38,34 +47,62 @@
 
     <div id="hud-msg"></div>
     <div id="hud-sub"></div>
+    <div id="hud-pops"></div>
+    <div id="hud-warn" class="hidden">로켓이 쫓아와요!</div>
     <div id="hud-wrong" class="hidden">역주행!</div>
   </div>
 
   <div id="count" class="hidden"></div>
   <div id="flash"></div>
+  <div id="spinfx"></div>
+
+  <!-- circuit intro -->
+  <div id="intro" class="hidden">
+    <div class="bar top"></div><div class="bar bot"></div>
+    <div class="card"><div class="lv" id="in-lv"></div><div class="nm" id="in-name"></div><div class="en" id="in-en"></div><div class="ft" id="in-feat"></div></div>
+    <div class="skip"><kbd>ENTER</kbd> 바로 시작</div>
+  </div>
 
   <!-- title -->
   <div id="title" class="screen hidden">
-    <div class="logo"><span class="l1">SUNDRIFT</span><span class="l2">GP</span></div>
-    <div class="tag">드리프트로 부스터를 채우고, 1등으로 골인!</div>
+    <div class="logo"><span class="l1">SUNDRIFT</span><span class="l2">GP 2</span></div>
+    <div class="tag">맵 열 개, 드리프트 하나면 충분해요</div>
     <div class="howto">
-      <div class="step"><b>1</b><span>코너에서 <kbd>SPACE</kbd> 를 누른 채 꺾으면 <em>드리프트</em></span></div>
-      <div class="step"><b>2</b><span>미끄러지는 동안 <em>부스터 게이지</em>가 충전</span></div>
-      <div class="step"><b>3</b><span>가득 차면 <kbd>SHIFT</kbd> 로 <em>부스터 발사!</em></span></div>
+      <div class="step"><kbd>SPACE</kbd><span>누른 채 꺾으면 <em>드리프트</em></span></div>
+      <div class="step"><kbd>SHIFT</kbd><span>모은 게이지로 <em>부스터</em></span></div>
+      <div class="step"><kbd>SPACE</kbd><span>공중에서 누르면 <em>묘기</em></span></div>
     </div>
-    <div class="keysrow">
-      <span><kbd>↑</kbd><kbd>W</kbd> 가속</span>
-      <span><kbd>↓</kbd><kbd>S</kbd> 브레이크</span>
-      <span><kbd>←</kbd><kbd>→</kbd> 조향</span>
-      <span><kbd>SPACE</kbd> 드리프트</span>
-      <span><kbd>SHIFT</kbd> 부스터</span>
+    <button id="btn-play" class="cta">시작하기<small>ENTER</small></button>
+    <div class="foot"><kbd>F</kbd> 전체화면 <kbd>M</kbd> 소리 끄기 · 게임패드와 터치도 돼요</div>
+  </div>
+
+  <!-- lobby -->
+  <div id="lobby" class="hidden">
+    <div class="topbar">
+      <button id="btn-back" class="mini">← 처음</button>
+      <div class="tabs row" id="row-mode"></div>
+      <div class="cups" id="lb-cups"></div>
     </div>
-    <div class="diff" id="diff">
-      <span class="lbl">난이도</span>
-      <button data-diff="0">쉬움</button><button data-diff="1" class="on">보통</button><button data-diff="2">어려움</button>
+    <div class="info" id="lb-info">
+      <div class="lv" id="lb-lv"></div>
+      <h1 id="lb-name"></h1>
+      <p id="lb-desc"></p>
+      <div class="feat" id="lb-feat"></div>
+      <div class="rec" id="lb-rec"></div>
     </div>
-    <button id="btn-start" class="cta">게임 시작<small>ENTER</small></button>
-    <div class="foot"><kbd>Z</kbd> <kbd>X</kbd> 로도 드리프트 · 부스터 가능 &nbsp;|&nbsp; <kbd>F</kbd> 전체화면 · <kbd>M</kbd> 소리 끄기 · <kbd>ESC</kbd> 일시정지 · 게임패드 지원</div>
+    <div class="opts">
+      <div class="opt row" id="row-diff"><span class="lbl">AI 실력</span><div class="seg" id="diff">
+        <button data-diff="0">쉬움</button><button data-diff="1" class="on">보통</button><button data-diff="2">어려움</button></div></div>
+      <div class="opt row" id="row-assist"><span class="lbl">AI 봐주기</span>
+        <button class="switch on" id="assist" role="switch" aria-checked="true"><i></i><b id="assist-t">켜짐</b></button>
+        <span class="hint" id="assist-h"></span></div>
+      <div class="opt row" id="row-car"><span class="lbl">내 차</span><div class="cars" id="cars"></div><span class="hint" id="car-name"></span></div>
+    </div>
+    <div class="bottom">
+      <div class="maps row" id="row-map"></div>
+      <button id="btn-start" class="cta">출발!<small>ENTER</small></button>
+    </div>
+    <div class="nav"><kbd>←</kbd><kbd>→</kbd> 바꾸기 <kbd>↑</kbd><kbd>↓</kbd> 줄 옮기기 <kbd>B</kbd> AI 봐주기 켜기·끄기</div>
   </div>
 
   <!-- pause -->
@@ -74,19 +111,22 @@
       <h2>일시정지</h2>
       <button id="btn-resume" class="cta small">계속하기<small>ESC</small></button>
       <button id="btn-restart" class="ghost">다시 시작<small>R</small></button>
-      <button id="btn-quit" class="ghost">타이틀로</button>
+      <button id="btn-quit" class="ghost">맵 고르기</button>
+      <p class="hint" id="pause-info"></p>
     </div>
   </div>
 
   <!-- results -->
-  <div id="results" class="screen hidden">
+  <div id="results" class="hidden">
     <div class="panel wide">
-      <div class="res-head"><span id="res-pos">1위</span><span id="res-title">FINISH!</span></div>
+      <div class="res-head"><span id="res-medal"></span><span id="res-pos">1위</span><span id="res-title">FINISH!</span></div>
+      <div class="res-sub" id="res-sub"></div>
       <div id="res-list"></div>
-      <div class="res-foot"><span id="res-best"></span></div>
+      <div class="res-foot" id="res-best"></div>
       <div class="btns">
         <button id="btn-again" class="cta small">한 판 더!<small>ENTER</small></button>
-        <button id="btn-title" class="ghost">타이틀로<small>ESC</small></button>
+        <button id="btn-next" class="ghost">다음 맵<small>N</small></button>
+        <button id="btn-title" class="ghost">맵 고르기<small>ESC</small></button>
       </div>
     </div>
   </div>
@@ -94,35 +134,43 @@
   <!-- touch controls (appear on first touch) -->
   <div id="touch" class="hidden">
     <div class="tl"><button data-act="left">◀</button><button data-act="right">▶</button></div>
-    <div class="tr"><button data-act="brake" class="sm">BRAKE</button><button data-act="boost" class="bo">BOOST</button><button data-act="drift" class="dr">DRIFT</button></div>
+    <div class="tr"><button data-act="brake" class="sm">BRAKE</button><button data-act="item" class="sm it">ITEM</button><button data-act="boost" class="bo">BOOST</button><button data-act="drift" class="dr">DRIFT</button></div>
   </div>
 
   <div id="mute" class="hidden">🔇</div>
 
   <!-- loading / fatal -->
   <div id="loading" class="screen solid">
-    <div class="logo"><span class="l1">SUNDRIFT</span><span class="l2">GP</span></div>
-    <div class="tag" id="loading-text">코스를 만드는 중…</div>
+    <div class="logo"><span class="l1">SUNDRIFT</span><span class="l2">GP 2</span></div>
+    <div class="tag" id="loading-text">맵을 만드는 중…</div>
+    <div class="ldbar"><i id="loading-bar"></i></div>
   </div>
   <div id="fatal" class="screen solid hidden"><div class="panel"><h2>실행할 수 없어요</h2><p id="fatal-text"></p></div></div>
 </div>
 
-<script src="js/core.js"></script>
-<script src="js/track.js"></script>
-<script src="js/mesh.js"></script>
-<script src="js/atlas.js"></script>
-<script src="js/world.js"></script>
-<script src="js/kartmodel.js"></script>
-<script src="js/kart.js"></script>
-<script src="js/ai.js"></script>
-<script src="js/race.js"></script>
-<script src="js/particles.js"></script>
-<script src="js/gl.js"></script>
-<script src="js/shaders.js"></script>
-<script src="js/render.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/input.js"></script>
-<script src="js/hud.js"></script>
-<script src="js/game.js"></script>
+<script src="js/core.js?v=20261229"></script>
+<script src="js/track.js?v=20261229"></script>
+<script src="js/maps.js?v=20261229"></script>
+<script src="js/mesh.js?v=20261229"></script>
+<script src="js/atlas.js?v=20261229"></script>
+<script src="js/scenery.js?v=20261229"></script>
+<script src="js/scenery2.js?v=20261229"></script>
+<script src="js/world.js?v=20261229"></script>
+<script src="js/kartmodel.js?v=20261229"></script>
+<script src="js/kart.js?v=20261229"></script>
+<script src="js/items.js?v=20261229"></script>
+<script src="js/hazards.js?v=20261229"></script>
+<script src="js/ai.js?v=20261229"></script>
+<script src="js/race.js?v=20261229"></script>
+<script src="js/particles.js?v=20261229"></script>
+<script src="js/gl.js?v=20261229"></script>
+<script src="js/shaders.js?v=20261229"></script>
+<script src="js/render.js?v=20261229"></script>
+<script src="js/audio.js?v=20261229"></script>
+<script src="js/input.js?v=20261229"></script>
+<script src="js/save.js?v=20261229"></script>
+<script src="js/hud.js?v=20261229"></script>
+<script src="js/lobby.js?v=20261229"></script>
+<script src="js/game.js?v=20261229"></script>
 </body>
 </html>

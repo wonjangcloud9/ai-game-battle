@@ -135,6 +135,7 @@
     return { fb: fb, tex: tex, size: size, ok: ok };
   };
 
+  GLX.freeMesh = function (gl, m) { if (m) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.vbo); } };
   GLX.freeTarget = function (gl, t) {
     if (!t) return;
     if (t.fb) gl.deleteFramebuffer(t.fb);

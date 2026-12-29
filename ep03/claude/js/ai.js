@@ -27,7 +27,7 @@
   var A = AIDriver.prototype;
 
   /** others: array of karts (for traffic). raceTime: seconds since GO (negative before). */
-  A.think = function (dt, others, raceTime) {
+  A.think = function (dt, others, raceTime, race) {
     var k = this.kart, t = this.track, L = t.length, inp = this.input, HW = t.halfWidth;
     inp.boost = false;
     if (raceTime < this.launchDelay) { inp.throttle = 0; inp.brake = 0; inp.turn = 0; inp.drift = false; return inp; }
@@ -48,11 +48,20 @@
     }
     this.avoid = SD.damp(this.avoid, want, want ? 4 : 1.5, dt);
     this.wander += dt;
+    // ---- steer round anything nasty on the road
+    var dodge = 0;
+    if (race && race.items) dodge = race.items.dodge(k, this.skill);
+    if (!dodge && race && race.hazards) dodge = race.hazards.dodge(k, this.skill);
+    for (i = 0; i < t.mud.length && !dodge; i++) {
+      var md = t.mud[i], am = t.delta(k.s, md.s);
+      if (am > -30 && am < md.len && Math.abs(k.d - md.d) < md.halfW + 1.8) dodge = md.d > 0 ? -3.4 : 3.4;
+    }
+    this.dodge = SD.damp(this.dodge || 0, dodge, dodge ? 5 : 2, dt);
 
     // ---- aim at a point on the racing line ahead (pure pursuit -> desired yaw rate)
     var look = 6 + sp * 0.34;
     var sT = SD.mod(k.s + look, L);
-    var off = t.sample(t.line, sT) * this.lineGain + this.bias + this.avoid + Math.sin(this.wander * 0.37) * 0.4;
+    var off = t.sample(t.line, sT) * this.lineGain + this.bias + this.avoid + this.dodge + Math.sin(this.wander * 0.37) * 0.4;
     off = SD.clamp(off, -(HW - 2.4), HW - 2.4);
     if (raceTime < 3.6 && k.gridD !== undefined) off = SD.lerp(k.gridD, off, SD.smoothstep(1.2, 3.6, raceTime));   // hold your lane off the line
     t.pointAt(sT, off, P);
@@ -111,6 +120,12 @@
         if (this.boostHold > 0.15 + (1 - this.skill) * 0.5) { inp.boost = true; this.boostHold = 0; }
       } else this.boostHold = 0;
     }
+
+    // ---- in the air: the better the driver, the likelier the trick
+    if (k.jumped) {
+      if (this.trickPlan === undefined) this.trickPlan = this.rng.next() < 0.25 + this.skill * 0.65 ? this.rng.range(0.12, 0.4) : 9;
+      inp.drift = k.airT > this.trickPlan && !k.tricked;
+    } else this.trickPlan = undefined;
 
     // ---- unstick
     if (raceTime > 2 && Math.abs(k.speed) < 2.5) this.stuckT += dt; else this.stuckT = 0;

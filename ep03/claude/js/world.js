@@ -4,7 +4,7 @@
   'use strict';
   var SD = root.SD, MAT = SD.MAT, hex = SD.hex, TAU = SD.TAU;
 
-  var C = {
+  var BASE = {
     grass: [hex(0x7fd154), hex(0x6ec649), hex(0x8ddb62), hex(0x62b945)],
     verge: hex(0x69c048), verge2: hex(0x5fb443),
     sand: hex(0xf4e2aa), sandB: hex(0xecd697), sandWet: hex(0xd9c48a), trap: hex(0xeed9a0),
@@ -17,6 +17,7 @@
     pine: [hex(0x2e8f57), hex(0x257e4c)],
     crowd: [0xff5d5d, 0xffc93c, 0x4dd0ff, 0x7be07b, 0xff8fd0, 0xffffff, 0xff9a3c, 0x9b8cff, 0x40e0c0].map(hex)
   };
+  var C = BASE;
 
   /** Starting grid slot k (0 = pole). Two staggered columns; the last slot sits in the middle with a clear
       lane ahead, so a well-timed launch can thread through the pack. */
@@ -25,11 +26,18 @@
     return { s: track.length - 7 - k * 5.2, d: (k % 2 === 0 ? 1 : -1) * 2.8 };
   };
 
-  function World(track) {
+  function World(track, map) {
     this.track = track;
+    this.map = map = map || SD.MAPS[0];
+    this.cape = map.id === 'cape';
+    C = {};
+    for (var key in BASE) C[key] = map.col[key] || BASE[key];
+    this.C = C;
+    this.dynamic = [];
+    this.fxPoints = [];                       // places that smoke, steam or spit embers
     this.rng = new SD.RNG(90210);
     var p = [0, 0, 0];
-    track.pointAt(track.sOf('t5', 0.55), -(track.wallOffset + 30), p);
+    if (this.cape) track.pointAt(track.sOf('t5', 0.55), -(track.wallOffset + 30), p); else p = [1e5, 0, 1e5];
     this.lighthouse = { x: p[0], z: p[2] };
     this._field();
     var mb = new SD.MeshBuilder(1 << 19);
@@ -38,7 +46,6 @@
     this._props(mb);
     this.staticMesh = mb.build();
     this.seaMesh = this._sea();
-    this.dynamic = [];
     this._dynamicProps();
   }
   var W = World.prototype;
@@ -63,11 +70,11 @@
         }
         var d = Math.sqrt(d2min), idw = sh / sw, hproj = py[kmin];
         // coastline: land reaches a noisy distance out from the circuit
-        var rl = 82 + (SD.fbm2(x / 120 + 3.1, z / 120 + 7.7, 3, 11) - 0.5) * 60;
+        var rl = this.map.land.reach + (SD.fbm2(x / 120 + 3.1, z / 120 + 7.7, 3, 11) - 0.5) * 60;
         var dl = Math.hypot(x - lh.x, z - lh.z);
         rl += 26 * Math.exp(-(dl * dl) / (34 * 34));
         var e = rl - d;
-        var hills = (SD.fbm2(x / 60 + 11.3, z / 60 + 5.9, 4, 23) - 0.36) * 17 * SD.smoothstep(15, 70, d);
+        var hills = (SD.fbm2(x / 60 + 11.3, z / 60 + 5.9, 4, 23) - 0.36) * this.map.land.hills * SD.smoothstep(15, 70, d);
         var land = idw + hills + 3.5 * Math.exp(-(dl * dl) / (16 * 16));
         var shore = e >= 0 ? 0.12 + e * 0.085 : Math.max(-14, e * 0.16);
         var h = e >= 0 ? SD.lerp(shore, land, SD.smoothstep(2, 50, e)) : shore;
@@ -106,6 +113,7 @@
   // ================================================================ terrain mesh
   W._terrain = function (mb) {
     var nx = this.nx, nz = this.nz, H = this.H, CELL = this.cell, x0 = this.x0, z0 = this.z0, self = this;
+    var gm = this.map.id === 'snow' ? MAT.SNOW : MAT.MATTE;
     function shadeTri(pa, pb, pc) {
       var hc = (pa[1] + pb[1] + pc[1]) / 3, cx = (pa[0] + pb[0] + pc[0]) / 3, cz = (pa[2] + pb[2] + pc[2]) / 3;
       var ux = pb[0] - pa[0], uy = pb[1] - pa[1], uz = pb[2] - pa[2], vx = pc[0] - pa[0], vy = pc[1] - pa[1], vz = pc[2] - pa[2];
@@ -121,7 +129,7 @@
         col = SD.shade(col, 0.94 + n * 0.12);
         if (self.trackDist(cx, cz) < self.track.wallOffset + 14) col = SD.mixc(col, C.verge, 0.5);
       }
-      mb.color(col, MAT.MATTE);
+      mb.color(col, gm);
     }
     for (var j = 0; j < nz - 1; j++) {
       for (var i = 0; i < nx - 1; i++) {
@@ -160,7 +168,7 @@
 
   // ================================================================ road, kerbs, barriers
   W._road = function (mb) {
-    var t = this.track, N = t.N, ds = t.ds, HW = t.halfWidth, WO = t.wallOffset, i, side;
+    var t = this.track, N = t.N, ds = t.ds, HW = t.halfWidth, WO = t.wallOffset, i, side, self = this;
     var CW = 1.1, BH = 1.05, BT = 0.7;
     function P(k, o, dy) { return [t.px[k] + t.nx[k] * o, t.py[k] + dy, t.pz[k] + t.nz[k] * o]; }
     function Nn(k) { var s = t.slope[k], l = Math.hypot(s, 1); return [-t.tx[k] * s / l, 1 / l, -t.tz[k] * s / l]; }
@@ -187,6 +195,12 @@
         mb.quadN(P(i, side * (WO + BT), BH), outN, P(i, side * (WO + BT), -1.8), outN, P(j, side * (WO + BT), -1.8), outN1, P(j, side * (WO + BT), BH), outN1);
         mb.color(SD.shade(bc, 0.86), MAT.PAINT);
         mb.quadN(P(i, side * WO, BH), n0, P(i, side * (WO + BT), BH), n0, P(j, side * (WO + BT), BH), n1, P(j, side * WO, BH), n1);
+        if (self.map.rail) {
+          mb.color(self.map.rail[side < 0 ? 0 : 1], MAT.NEON); mb.uvc(i * 0.22, 0.45);
+          mb.quadN(P(i, side * (WO - 0.02), BH - 0.02), inN, P(i, side * (WO - 0.02), BH + 0.16), inN, P(j, side * (WO - 0.02), BH + 0.16), inN1, P(j, side * (WO - 0.02), BH - 0.02), inN1);
+          mb.quadN(P(i, side * (WO - 0.02), BH + 0.16), n0, P(i, side * (WO + 0.3), BH + 0.16), n0, P(j, side * (WO + 0.3), BH + 0.16), n1, P(j, side * (WO - 0.02), BH + 0.16), n1);
+          mb.uvc(0, 0);
+        }
         // skirt hiding the seam between corridor and open terrain
         mb.color(C.verge2, MAT.GRASS);
         mb.quadN(P(i, side * (WO + BT), 0.05), n0, P(i, side * (WO + 7.5), -1.9), n0, P(j, side * (WO + 7.5), -1.9), n1, P(j, side * (WO + BT), 0.05), n1);
@@ -202,6 +216,48 @@
         var a = (i0 + q) % N, b = (i0 + q + 1) % N;
         mb.quadN(P(a, pad.d - pad.halfW, 0.045), Nn(a), P(a, pad.d + pad.halfW, 0.045), Nn(a), P(b, pad.d + pad.halfW, 0.045), Nn(b), P(b, pad.d - pad.halfW, 0.045), Nn(b),
           [-1, q], [1, q], [1, q + 1], [-1, q + 1]);
+      }
+    });
+
+    // jump ramps: glowing chevrons up to a solid lip
+    t.ramps.forEach(function (r) {
+      var i0 = Math.round(r.s / ds), n = Math.round(r.len / ds), a, b, q, y0, y1, A = r.d - r.halfW, B = r.d + r.halfW;
+      r.s = i0 * ds; r.len = n * ds;
+      for (q = 0; q < n; q++) {
+        a = (i0 + q) % N; b = (i0 + q + 1) % N; y0 = 0.05 + r.h * q / n; y1 = 0.05 + r.h * (q + 1) / n;
+        if (r.kind === 'jelly') mb.color(q % 2 ? 0xff5fa8 : 0xff8ac4, MAT.ICE); else mb.color(q % 2 ? 0xff7a1a : 0xffd21f, MAT.GLOSS);
+        mb.quadN(P(a, A, y0), Nn(a), P(a, B, y0), Nn(a), P(b, B, y1), Nn(b), P(b, A, y1), Nn(b));
+        mb.color(0x2a2e37, MAT.MATTE);
+        for (var e = -1; e <= 1; e += 2) {
+          var o = e < 0 ? A : B, sn = [e * t.nx[a], 0, e * t.nz[a]];
+          mb.quadN(P(a, o, -0.1), sn, P(a, o, y0), sn, P(b, o, y1), sn, P(b, o, -0.1), sn);
+        }
+        mb.color(0xffffff, MAT.EMISSIVE);
+        mb.quadN(P(a, A, y0 + 0.02), Nn(a), P(a, A + 0.16, y0 + 0.02), Nn(a), P(b, A + 0.16, y1 + 0.02), Nn(b), P(b, A, y1 + 0.02), Nn(b));
+        mb.quadN(P(a, B - 0.16, y0 + 0.02), Nn(a), P(a, B, y0 + 0.02), Nn(a), P(b, B, y1 + 0.02), Nn(b), P(b, B - 0.16, y1 + 0.02), Nn(b));
+      }
+      var bk = [t.tx[b], 0, t.tz[b]];
+      mb.color(0x3a3f4c, MAT.MATTE); mb.quadN(P(b, A, -0.1), bk, P(b, A, r.h + 0.05), bk, P(b, B, r.h + 0.05), bk, P(b, B, -0.1), bk);
+    });
+    // slow patches: syrup, quicksand, bog
+    t.mud.forEach(function (r) {
+      var i0 = Math.round(r.s / ds), n = Math.round(r.len / ds); r.s = i0 * ds; r.len = n * ds;
+      function hw(q) { var u = q / n; return r.halfW * Math.sqrt(Math.max(0, 1 - Math.pow(2 * u - 1, 4))) * (0.9 + 0.12 * Math.sin(q * 1.3)); }
+      for (var L2 = 0; L2 < 2; L2++) for (var q = 0; q < n; q++) {
+        var a = (i0 + q) % N, b = (i0 + q + 1) % N, f = L2 ? 0.72 : 1, h0 = hw(q) * f, h1 = hw(q + 1) * f, y = 0.035 + L2 * 0.012;
+        mb.color({ desert: [0xc98a3e, 0xe0a858], candy: [0x4a2414, 0x6e3a20], dino: [0x4a3820, 0x64502e] }[self.map.id][L2], self.map.id === 'desert' ? MAT.MATTE : MAT.GLOSS);
+        mb.quadN(P(a, r.d - h0, y), Nn(a), P(a, r.d + h0, y), Nn(a), P(b, r.d + h1, y), Nn(b), P(b, r.d - h1, y), Nn(b));
+      }
+    });
+    // ice sheets with ragged edges
+    t.ice.forEach(function (r) {
+      var i0 = Math.round(r.s / ds), n = Math.round(r.len / ds);
+      r.s = i0 * ds; r.len = n * ds;
+      mb.color(0xbfe9ff, MAT.ICE);
+      function hw(q) { var u = q / n; return r.halfW * Math.sqrt(Math.max(0, 1 - Math.pow(2 * u - 1, 4))) * (0.9 + 0.1 * Math.sin(q * 1.9)); }
+      for (var q = 0; q < n; q++) {
+        var a = (i0 + q) % N, b = (i0 + q + 1) % N, h0 = hw(q), h1 = hw(q + 1);
+        mb.quadN(P(a, r.d - h0, 0.035), Nn(a), P(a, r.d + h0, 0.035), Nn(a), P(b, r.d + h1, 0.035), Nn(b), P(b, r.d - h1, 0.035), Nn(b));
       }
     });
 
@@ -232,15 +288,16 @@
       mb.translate(tmp[0], tmp[1], tmp[2]);
       mb.rotY(t.headingAt(SD.mod(s, t.length)) + (yaw || 0));
     }
+    var SG = ['neon', 'volcano', 'ghost', 'moon'].indexOf(this.map.id) >= 0 ? MAT.SIGNLIT : MAT.ATLAS;
     /** Textured sign facing local -Z, centred on x, spanning y0..y1. flipU mirrors the art. */
     function sign(name, cx, y0, y1, halfW, z, flipU) {
       var uv = SD.atlasUV(name), uL = flipU ? uv[2] : uv[0], uR = flipU ? uv[0] : uv[2];
-      mb.color(0xffffff, MAT.ATLAS);
+      mb.color(0xffffff, SG);
       mb.quad([cx + halfW, y0, z], [cx - halfW, y0, z], [cx - halfW, y1, z], [cx + halfW, y1, z], [uL, uv[3]], [uR, uv[3]], [uR, uv[1]], [uL, uv[1]]);
     }
     function signBack(name, cx, y0, y1, halfW, z) {
       var uv = SD.atlasUV(name);
-      mb.color(0xffffff, MAT.ATLAS);
+      mb.color(0xffffff, SG);
       mb.quad([cx - halfW, y0, z], [cx + halfW, y0, z], [cx + halfW, y1, z], [cx - halfW, y1, z], [uv[0], uv[3]], [uv[2], uv[3]], [uv[2], uv[1]], [uv[0], uv[1]]);
     }
 
@@ -311,6 +368,16 @@
       mb.pop();
     }
     var mainLen = t.segLen.main;
+    if (!this.cape) {
+      t.ramps.forEach(function (r) { [-1, 1].forEach(function (sd) { board(r.s - 14, sd, 'jump'); }); });
+      chevrons();
+      SD.SCENERY[this.map.id](this, mb, {
+        rng: rng, frame: frame, sign: sign, signBack: signBack, grandstand: grandstand, bunting: bunting, board: board,
+        palm: palm, roundTree: roundTree, pine: pine, bush: bush, rock: rock, C: C, WO: WO, tmp: tmp
+      });
+      return;
+    }
+    t.ramps.forEach(function (r) { board(r.s - 14, 1, 'jump'); });
     grandstand(t.sOf('main', 0.5) + 6, -1, 64, C.red, C.white);
     grandstand(t.sOf('main', 0.5) - 18, 1, 40, C.blue, C.white);
     grandstand(t.sOf('s5', 0.5), -1, 30, C.yellow, C.white);
@@ -351,7 +418,8 @@
     board(t.sOf('s6', 0.1), -1, 'ad5'); board(t.sOf('t1', 0.02), -1, 'drift');
 
     // ---------- corner chevrons on the outside of tight bends
-    for (i = 0; i < N; i += 7) {
+    chevrons();
+    function chevrons() { for (var i = 0; i < N; i += 7) {
       var kc = t.kapS[i];
       if (Math.abs(kc) < 0.017) continue;
       var out = kc > 0 ? -1 : 1;
@@ -359,7 +427,7 @@
       mb.color(C.dark, MAT.MATTE); mb.box(0, 1.2, 0.06, 0.16, 1.0, 0.16); mb.box(0, 2.15, 0.05, 2.9, 1.5, 0.1);
       sign('chevron', 0, 1.47, 2.83, 1.38, -0.01, kc > 0);
       mb.pop();
-    }
+    } }
 
     // ---------- vegetation helpers
     function palm(x, y, z, sc) {
@@ -571,6 +639,7 @@
   // ================================================================ animated props
   W._dynamicProps = function () {
     var self = this, t = this.track, rng = this.rng, M = SD.M, k;
+    if (!this.cape) return;
 
     // windmill sails
     var mb = new SD.MeshBuilder(2048);

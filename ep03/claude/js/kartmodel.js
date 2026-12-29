@@ -5,7 +5,7 @@
 
   /* The eight racers. Player is index 0. */
   SD.RACERS = [
-    { name: 'YOU', primary: 0xff3d3d, secondary: 0xfafafa, accent: 0xffd21f, helmet: 0xfafafa, suit: 0x2b2f38, orn: 'fin' },
+    { name: '체리', primary: 0xff3d3d, secondary: 0xfafafa, accent: 0xffd21f, helmet: 0xfafafa, suit: 0x2b2f38, orn: 'fin' },
     { name: '모카', primary: 0xb9703a, secondary: 0xfff1d6, accent: 0x5a3a22, helmet: 0xc9843f, suit: 0xfff1d6, orn: 'round' },
     { name: '라임', primary: 0x86e01f, secondary: 0x232a36, accent: 0xffffff, helmet: 0x9ff03a, suit: 0x232a36, orn: 'antenna' },
     { name: '코발트', primary: 0x2f6df6, secondary: 0xffffff, accent: 0xffc928, helmet: 0x2f6df6, suit: 0xffffff, orn: 'horns' },

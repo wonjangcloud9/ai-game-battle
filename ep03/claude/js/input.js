@@ -9,17 +9,19 @@
     ArrowLeft: 'left', KeyA: 'left',
     ArrowRight: 'right', KeyD: 'right',
     Space: 'drift', KeyZ: 'drift',
-    ShiftLeft: 'boost', ShiftRight: 'boost', KeyX: 'boost'
+    ShiftLeft: 'boost', ShiftRight: 'boost', KeyX: 'boost',
+    KeyC: 'item', KeyE: 'item'
   };
-  var MENU = { Enter: 'confirm', NumpadEnter: 'confirm', Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyF: 'fullscreen' };
+  var MENU = { Enter: 'confirm', NumpadEnter: 'confirm', Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyF: 'fullscreen', KeyB: 'assist' };
 
-  var held = { up: false, down: false, left: false, right: false, drift: false, boost: false };
-  var touch = { left: false, right: false, drift: false, boost: false, brake: false, active: false };
+  var held = { up: false, down: false, left: false, right: false, drift: false, boost: false, item: false };
+  var touch = { left: false, right: false, drift: false, boost: false, item: false, brake: false, active: false };
   var pad = { throttle: 0, brake: 0, turn: 0, drift: false, boost: false, boostPrev: false, startPrev: false, confirmPrev: false };
 
   var Input = {
     state: { throttle: 0, brake: 0, turn: 0, drift: false, boost: false },
     boostQueued: false,
+    itemQueued: false,
     throttleDownAt: -1e9,       // performance.now() of the last throttle press (for the rocket start)
     throttleHeld: false,
     listeners: [],
@@ -33,8 +35,8 @@
   function now() { return (root.performance && performance.now) ? performance.now() : Date.now(); }
 
   function keydown(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;            // leave browser / OS shortcuts alone
     var a = MAP[e.code], m = MENU[e.code];
+    if (e.metaKey || e.altKey || e.ctrlKey) return;            // leave browser / OS shortcuts alone
     if (a) {
       if (touch.active) {                                     // a real keyboard takes over from the touch pad (and its auto-throttle)
         touch.active = false; Input.touchActive = false; touch.left = touch.right = touch.drift = touch.boost = touch.brake = false;
@@ -43,7 +45,9 @@
       }
       if (!held[a]) {
         if (a === 'boost') Input.boostQueued = true;
-        if (a === 'up') Input.throttleDownAt = now();
+        if (a === 'item') Input.itemQueued = true;
+        if (a === 'up') { Input.throttleDownAt = now(); fire('up'); }
+        if (a === 'down') fire('down');
         if (a === 'left') fire('left');
         if (a === 'right') fire('right');
         if (a === 'drift') fire('confirm-soft');
@@ -76,6 +80,7 @@
         var down = function (ev) {
           ev.preventDefault();
           if (act === 'boost' && !touch.boost) Input.boostQueued = true;
+          if (act === 'item' && !touch.item) Input.itemQueued = true;
           touch[act] = true; b.classList.add('on');
         };
         var up = function (ev) { ev.preventDefault(); touch[act] = false; b.classList.remove('on'); };
@@ -105,11 +110,15 @@
       var th = Math.max(v(7), v(0));
       if (th > 0.05 && pad.throttle <= 0.05 && !Input.throttleHeld) Input.throttleDownAt = now();
       pad.throttle = th;
-      pad.brake = Math.max(v(6), v(1));
+      pad.brake = v(6);
       pad.drift = v(5) > 0.5 || v(2) > 0.5;
-      pad.boost = v(4) > 0.5 || v(3) > 0.5;
+      pad.boost = v(4) > 0.5;
       if (pad.boost && !pad.boostPrev) Input.boostQueued = true;
       pad.boostPrev = pad.boost;
+      var pi = v(1) > 0.5 || v(3) > 0.5; if (pi && !pad.itemPrev) Input.itemQueued = true; pad.itemPrev = pi;
+      var du = v(12) > 0.5, dd = v(13) > 0.5, dl = v(14) > 0.5, dr = v(15) > 0.5;
+      if (du && !pad.du) fire('up'); if (dd && !pad.dd) fire('down'); if (dl && !pad.dl) fire('left'); if (dr && !pad.dr) fire('right');
+      pad.du = du; pad.dd = dd; pad.dl = dl; pad.dr = dr;
       var start = v(9) > 0.5;
       if (start && !pad.startPrev) fire('pause');
       pad.startPrev = start;
@@ -131,14 +140,15 @@
     s.brake = Math.max(held.down ? 1 : 0, pad.brake, touch.brake ? 1 : 0);
     s.drift = held.drift || pad.drift || touch.drift;
     s.boost = Input.boostQueued;
-    Input.boostQueued = false;
+    s.item = Input.itemQueued;
+    Input.boostQueued = false; Input.itemQueued = false;
     Input.throttleHeld = s.throttle > 0.05;
     return s;
   };
 
   Input.held = held;
   /** Test helper: press / release logical controls programmatically. */
-  Input.set = function (o) { for (var k in o) { if (k === 'boost' && o[k] && !held.boost) Input.boostQueued = true; held[k] = !!o[k]; } };
+  Input.set = function (o) { for (var k in o) { if (k === 'boost' && o[k] && !held.boost) Input.boostQueued = true; if (k === 'item' && o[k] && !held.item) Input.itemQueued = true; held[k] = !!o[k]; } };
 
   SD.input = Input;
 })(typeof window !== 'undefined' ? window : globalThis);

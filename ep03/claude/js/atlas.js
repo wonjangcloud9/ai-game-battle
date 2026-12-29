@@ -15,6 +15,7 @@
     n1: [0, 592, 128, 128], n2: [128, 592, 128, 128], n3: [256, 592, 128, 128], n4: [384, 592, 128, 128],
     n5: [512, 592, 128, 128], n6: [640, 592, 128, 128], n7: [768, 592, 128, 128], n8: [896, 592, 128, 128],
     checker: [0, 724, 256, 64],
+    q: [260, 724, 128, 128], jump: [392, 724, 256, 128], hero: [652, 724, 256, 128],
     white: [1000, 1000, 16, 16]
   };
   /** [u0, v0, u1, v1]; v0 is the TOP edge of the region (canvas rows are uploaded unflipped). */
@@ -23,7 +24,7 @@
     return [(r[0] + p) / SIZE, (r[1] + p) / SIZE, (r[0] + r[2] - p) / SIZE, (r[1] + r[3] - p) / SIZE];
   };
 
-  var FONT = '"Arial Black", "Helvetica Neue", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", Arial, sans-serif';
+  var FONT = '"Paperlogy", "Arial Black", "Helvetica Neue", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", Arial, sans-serif';
 
   function fitText(ctx, text, x, y, maxW, px, weight, italic) {
     var size = px;
@@ -52,7 +53,7 @@
   }
 
   /** Paint the whole sheet. Returns the canvas (caller uploads it as a texture). */
-  SD.drawAtlas = function (canvas) {
+  SD.drawAtlas = function (canvas, map) {
     canvas.width = canvas.height = SIZE;
     var ctx = canvas.getContext('2d'), A = SD.ATLAS, r, i, j;
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, SIZE, SIZE);
@@ -60,7 +61,8 @@
     // --- start banner
     r = A.banner;
     var g = ctx.createLinearGradient(0, r[1], 0, r[1] + r[3]);
-    g.addColorStop(0, '#ff7a1a'); g.addColorStop(0.55, '#ff3d6e'); g.addColorStop(1, '#c2247e');
+    if (map && map.id !== 'cape') { g.addColorStop(0, map.ui[1]); g.addColorStop(0.5, map.ui[0]); g.addColorStop(1, map.ui[0]); }
+    else { g.addColorStop(0, '#ff7a1a'); g.addColorStop(0.55, '#ff3d6e'); g.addColorStop(1, '#c2247e'); }
     ctx.fillStyle = g; ctx.fillRect(r[0], r[1], r[2], r[3]);
     var cs = r[3] / 4;
     for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) {
@@ -70,9 +72,10 @@
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.font = 'italic 900 118px ' + FONT;
-    ctx.strokeStyle = '#3a0d3f'; ctx.lineWidth = 16; ctx.strokeText('SUNDRIFT GP', 512, r[1] + r[3] / 2 + 4);
-    ctx.fillStyle = '#fff6c9'; ctx.fillText('SUNDRIFT GP', 512, r[1] + r[3] / 2 + 4);
+    var title = map ? map.en : 'SUNDRIFT GP';
+    ctx.font = 'italic 900 ' + (title.length > 11 ? 92 : 112) + 'px ' + FONT;
+    ctx.strokeStyle = '#3a0d3f'; ctx.lineWidth = 16; ctx.strokeText(title, 512, r[1] + r[3] / 2 + 4);
+    ctx.fillStyle = '#fff6c9'; ctx.fillText(title, 512, r[1] + r[3] / 2 + 4);
 
     // --- corner chevrons (pointing right)
     r = A.chevron;
@@ -103,6 +106,16 @@
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(i), r[0] + 60, r[1] + 70);
     }
+
+    // --- item box, jump sign, map plate
+    r = A.q;
+    g = ctx.createLinearGradient(r[0], r[1], r[0] + 128, r[1] + 128);
+    g.addColorStop(0, '#29e0ff'); g.addColorStop(0.5, '#a06bff'); g.addColorStop(1, '#ff4fa8');
+    ctx.fillStyle = g; ctx.fillRect(r[0], r[1], 128, 128);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 12; ctx.strokeRect(r[0] + 6, r[1] + 6, 116, 116);
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 100px ' + FONT; ctx.fillText('?', r[0] + 64, r[1] + 70);
+    ad(ctx, A.jump, '#ff7a1a', '#ffd21f', '#2a1200', 'JUMP!', 'SPACE = 묘기', '#ffffff');
+    ad(ctx, A.hero, '#101a38', '#27407c', '#ffffff', map ? map.name : 'SUNDRIFT', map ? map.feature : '', map ? map.ui[0] : '#ff7a1a');
 
     // --- checker strip
     r = A.checker;

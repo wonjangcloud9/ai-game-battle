@@ -51,7 +51,7 @@
     return m === 1 && p.length === n * 5 ? p : null;
   };
   function read(k) { try { return JSON.parse(root.localStorage.getItem(KEY + k) || 'null'); } catch (e) { return null; } }
-  function keep(k, v) { try { root.localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) { /* no room: kept until the page closes */ } }
+  function keep(k, v) { try { root.localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (e) { return false; /* no room: kept until the page closes */ } }
   var runs = {}, friends = {};
   /** The best runs on a map, fastest first: { id, t, car, n, g }. */
   S.runs = function (id) {
@@ -76,19 +76,36 @@
     keep('.runs.' + id, l);
     return l.indexOf(run) + 1;
   };
+  /* Runs the player chose to keep. They never move with the ten best: a 1:29 kept here is still 1:29 after a hundred faster runs. */
+  var saved = {}, SAVED = S.SAVED = 10;
+  S.saved = function (id) { var l = saved[id] || read('.saved.' + id); return (saved[id] = Array.isArray(l) ? l : []); };
+  S.isSaved = function (id, r) { return S.saved(id).some(function (q) { return q.t === r.t && q.g === r.g; }); };
+  function keepSaved(id, l) { if (!keep('.saved.' + id, l)) return false; saved[id] = l; return true; }
+  /** Keep a run; `over` is the id of a kept run it takes the place of. Returns 'ok', 'same', 'full' or 'room' (the browser has no space). */
+  S.saveRun = function (id, r, over) {
+    var l = S.saved(id), top = l.reduce(function (a, q) { return Math.max(a, q.id); }, 0);
+    if (S.isSaved(id, r)) return 'same';
+    l = l.filter(function (q) { return q.id !== over; });
+    if (l.length >= SAVED) return 'full';
+    l.push({ id: top + 1, t: r.t, car: r.car, n: r.n, g: r.g });
+    l.sort(function (a, b) { return a.t - b.t || a.id - b.id; });
+    return keepSaved(id, l) ? 'ok' : 'room';
+  };
+  S.dropSaved = function (id, n) { return keepSaved(id, S.saved(id).filter(function (q) { return q.id !== n; })); };
   S.friend = function (id) { return id in friends ? friends[id] : (friends[id] = read('.friend.' + id)); };
-  /** Who to race on this map: 'best', 'none', 'friend' or the id of one run. A run that fell out of the ten becomes 'best'. */
+  /** Who to race on this map: 'best', 'none', 'friend', the id of one run, or 's' + the id of a kept run. A run that is gone becomes 'best'. */
   S.pick = function (id) {
     var v = D.pick[id];
     if (v === 'none' || (v === 'friend' && S.friend(id))) return v;
+    if (S.saved(id).some(function (r) { return 's' + r.id === v; })) return v;
     return S.runs(id).some(function (r) { return r.id === v; }) ? v : 'best';
   };
   S.setPick = function (id, v) { D.pick[id] = v; S.write(); };
   /** The chosen rival, ready to drive: { t, car, p, label } or null. */
   S.rival = function (id) {
-    var v = S.pick(id), l = S.runs(id), r = v === 'friend' ? S.friend(id) : v === 'none' ? null : v === 'best' ? l[0] : l.filter(function (q) { return q.id === v; })[0];
+    var v = S.pick(id), mine = String(v)[0] === 's', l = mine ? S.saved(id) : S.runs(id), r = mine ? l.filter(function (q) { return 's' + q.id === v; })[0] : v === 'friend' ? S.friend(id) : v === 'none' ? null : v === 'best' ? l[0] : l.filter(function (q) { return q.id === v; })[0];
     var p = r && r.n > 8 ? S.unpack(r.g, r.n) : null;
-    return p ? { t: r.t, car: r.car, p: p, label: v === 'friend' ? '친구 기록' : (l.indexOf(r) + 1) + '위 기록' } : null;
+    return p ? { t: r.t, car: r.car, p: p, label: v === 'friend' ? '친구 기록' : (mine ? '저장한 ' : '') + (l.indexOf(r) + 1) + '위 기록' } : null;
   };
   S.link = function (id, r) { return root.location.href.split('#')[0] + '#g=1.' + id + '.' + r.car + '.' + Math.round(r.t * 1000) + '.' + r.n + '.' + r.g; };
   /** Read a ghost out of a link. It comes from a stranger, so everything is checked. Returns the map index, or -1. */

@@ -228,11 +228,14 @@
     click(e['btn-again'], function () { G.again(); });
     click(e['btn-next'], function () { G.nextMap(); });
     click(e['btn-share'], function () { if (G.run) lobby.share(G.map.id, G.run); });
+    click(e['btn-save'], function () { keepRun(); });
+    e['res-list'].addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b) { b.blur(); swapRun(b.getAttribute('data-v')); } });
     click(e['btn-title'], function () { audio.play('click'); G.toLobby(); });
     click(e['btn-resume'], function () { G.setPaused(false); });
     click(e['btn-restart'], function () { G.restart(); });
     click(e['btn-quit'], function () { G.toLobby(); });
     click(e.intro, function () { G.skipIntro(); });
+    root.addEventListener('keydown', function (ev) { if (ev.code === 'KeyV' && !ev.repeat && !ev.metaKey && !ev.ctrlKey && !ev.altKey && G.state === 'results' && !G.busy) keepRun(); });
     root.addEventListener('keydown', function (ev) { if (ev.code === 'KeyN' && !ev.repeat && !ev.metaKey && !ev.ctrlKey && G.state === 'results' && !G.gp) G.nextMap(); });
     input.on(function (a) {
       if (a === 'mute') { audio.setMuted(!audio.muted); hud.muted(audio.muted); return; }
@@ -454,8 +457,26 @@
       sub: G.map.name + ' · 타임어택' + (g ? ' · ' + g.label + (g.t > t ? '을 ' + (g.t - t).toFixed(2) + '초 차이로 이겼어요!' : '에 ' + (t - g.t).toFixed(2) + '초 졌어요') : place ? ' · 이제 이 기록과 붙을 수 있어요' : ''), rows: rows, foot: foot,
       medal: md ? save.MEDALS[md] : null, next: true, share: true, again: '다시 도전!'
     });
+    listHtml = null; saveButton();
     if (md) audio.play('medal', 1, 0.3);
   }
+  // ---- keeping the run that just ended
+  var listHtml = null;                                           // the lap table, put aside while the player picks which kept run to replace
+  function saveButton() {
+    var b = hud.el['btn-save'], done = save.isSaved(G.map.id, G.run);
+    b.firstChild.nodeValue = done ? '저장했어요' : listHtml !== null ? '저장 취소' : '기록 저장'; b.disabled = done;
+  }
+  function closeSwap() { if (listHtml !== null) { hud.el['res-list'].innerHTML = listHtml; listHtml = null; } }
+  function keepRun() {
+    if (!G.run || G.gp || set.mode !== 'time' || save.isSaved(G.map.id, G.run)) return;
+    if (listHtml !== null) closeSwap();
+    else if (lobby.keepRun(G.map.id, G.run) === 'full') {
+      listHtml = hud.el['res-list'].innerHTML;
+      hud.el['res-list'].innerHTML = '<p class="swap-h">저장한 기록 10개가 꽉 찼어요. 이번 기록과 바꿀 기록을 골라 주세요</p><div class="ghosts">' + save.saved(G.map.id).map(function (r, i) { return '<button data-v="' + r.id + '"><span>' + (i + 1) + '위</span><b>' + SD.fmtTime(r.t) + '</b></button>'; }).join('') + '</div>';
+    }
+    saveButton();
+  }
+  function swapRun(v) { if (listHtml === null || !G.run) return; lobby.keepRun(G.map.id, G.run, +v); closeSwap(); saveButton(); }
   function gpTable() {
     var g = G.gp, last = g.i === 4, cup = G.cupOf(), ks = G.race.karts.slice().sort(function (a, b) { return g.pts[b.index] - g.pts[a.index]; }), pos = 1;
     g.shown = true; g.done = last;

@@ -439,9 +439,19 @@ kbd {
 .ghosts button:hover { background: rgba(255, 255, 255, .2); }
 .ghosts button.on { background: #5fe3ff; color: #06202b; }
 .ghosts b { font-variant-numeric: tabular-nums; }
-#gh-copy { border: 0; background: none; color: #5fe3ff; font: inherit; font-size: .88em; padding: 0; text-decoration: underline; text-underline-offset: .25em; }
+#row-ghost button { cursor: pointer; }
+.gh-tabs, .gh-acts { display: flex; align-items: center; gap: .65em; white-space: nowrap; }
+#row-ghost { grid-template-columns: minmax(0, 1fr) auto; column-gap: .5em; } .ghosts button { min-width: 0; }
+.gh-tabs button { border: 0; background: none; color: #fff; font: inherit; font-size: .92em; padding: 0 0 .15em; opacity: .6; border-bottom: 2px solid transparent; }
+.gh-tabs button.on { opacity: 1; border-color: #5fe3ff; }
+.gh-acts button { border: 0; background: none; color: #5fe3ff; font: inherit; font-size: .82em; padding: 0; text-decoration: underline; text-underline-offset: .25em; }
+#gh-del { color: #ff9a9a; } #gh-del.sure { color: #fff; background: #d92638; border-radius: .3em; padding: 0 .4em; text-decoration: none; }
+.res-row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * .8); } .res-row .res-foot { flex: 1; min-width: max-content; }
+#btn-save:disabled { background: none; color: #7dffb0; cursor: default; } #btn-save:disabled small { display: none; }
+#res-list .ghosts button { cursor: pointer; font: 700 calc(var(--u) * 1.6) var(--font); padding: .5em .8em; } .swap-h { margin: 0 0 .6em; font: 700 calc(var(--u) * 1.5) var(--font); word-break: keep-all; }
 #hud-ta .gh i { background: #5fe3ff; }
 #toast { position: absolute; left: 50%; top: calc(var(--u) * 10); transform: translateX(-50%); padding: .7em 1.2em; border-radius: .5em; background: #fff; color: #0b1226; font: 700 calc(var(--u) * 1.6) var(--font); max-width: 90%; text-align: center; word-break: keep-all; opacity: 0; pointer-events: none; z-index: 20; }
 #toast.show { animation: toast 4.5s ease both; }
 @keyframes toast { 0% { opacity: 0; } 6%, 88% { opacity: 1; } 100% { opacity: 0; } }
 @media (max-aspect-ratio: 1/1) { .ghosts { grid-template-columns: repeat(3, 1fr); } .ghosts button { padding: .32em .5em; font-size: .84em; } #toast { font-size: calc(var(--u) * 2.2); width: max-content; } }
+#results:not(.hidden) ~ #toast { top: calc(var(--u) * .5); padding: .5em 1.2em; }

@@ -29,6 +29,17 @@
     each('#cars button', function (b, i) { tap(b, 5, function () { L.set('racer', i); }); });
     $('ghosts').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { L.row = 4; pick(b.getAttribute('data-v')); } });
     tap($('gh-copy'), 4, function () { var id = SD.MAPS[set.map].id, r = chosen(id); if (r) L.share(id, r); });
+    tap($('gh-save'), 4, function () { var id = SD.MAPS[set.map].id, r = chosen(id); if (r) L.keepRun(id, r); });
+    tap($('gh-del'), 4, function () {
+      var id = SD.MAPS[set.map].id, r = chosen(id);
+      if (!r) return;
+      if (sure !== r) { sure = r; SD.audio.play('click'); return; }             // the first press only asks
+      sure = null;
+      if (SD.save.dropSaved(id, r.id)) { SD.save.setPick(id, 'best'); SD.audio.play('select'); SD.hud.toast('저장한 기록 ' + SD.fmtTime(r.t) + '을 지웠어요'); }
+      else SD.hud.toast('지우지 못했어요. 브라우저 저장 공간을 확인해 주세요');
+    });
+    tap($('gh-t0'), 4, function () { tab = 0; sure = null; SD.audio.play('click'); });
+    tap($('gh-t1'), 4, function () { tab = 1; sure = null; SD.audio.play('click'); });
     L.paint();
   };
   function each(q, fn) { Array.prototype.forEach.call(document.querySelectorAll(q), fn); }
@@ -43,25 +54,40 @@
     if (L.onChange) L.onChange(key);
   };
 
-  // ---- which ghost to race
-  function choices(id) { return ['none'].concat(SD.save.runs(id).map(function (r) { return String(r.id); }), SD.save.friend(id) ? ['friend'] : []); }
+  // ---- which ghost to race: the ten best (tab 0) or the runs the player kept (tab 1)
+  var tab = 0, tabFor = '', sure = null;
+  function choices(id) { return ['none'].concat(SD.save.runs(id).map(function (r) { return String(r.id); }), SD.save.friend(id) ? ['friend'] : [], SD.save.saved(id).map(function (r) { return 's' + r.id; })); }
   function current(id) { var v = SD.save.pick(id), l = SD.save.runs(id); return v === 'best' ? (l.length ? String(l[0].id) : 'none') : String(v); }
-  function chosen(id) { var v = current(id); return SD.save.runs(id).filter(function (r) { return String(r.id) === v && r.n > 8; })[0]; }
+  function chosen(id) { var v = current(id), s = v[0] === 's'; return (s ? SD.save.saved(id) : SD.save.runs(id)).filter(function (r) { return (s ? 's' : '') + r.id === v && r.n > 8; })[0]; }
   function pick(v) {
     var id = SD.MAPS[set.map].id, l = SD.save.runs(id);
-    SD.save.setPick(id, v === 'none' || v === 'friend' ? v : (l[0] && String(l[0].id) === v ? 'best' : +v));      // first place stays "whatever is first"
-    SD.audio.play('select'); L.paint();
+    SD.save.setPick(id, v === 'none' || v === 'friend' || v[0] === 's' ? v : (l[0] && String(l[0].id) === v ? 'best' : +v));      // first place stays "whatever is first"
+    sure = null; tabFor = ''; SD.audio.play('select'); L.paint();
   }
   function paintGhosts(id) {
-    var l = SD.save.runs(id), f = SD.save.friend(id), v = current(id), h = '';
+    var l = SD.save.runs(id), f = SD.save.friend(id), s = SD.save.saved(id), v = current(id), h = '', r = chosen(id), key = id + v;
+    if (tabFor !== key) { if (v !== 'none') tab = v[0] === 's' ? 1 : 0; else if (tabFor.indexOf(id) !== 0 && tabFor) tab = 0; tabFor = key; sure = null; }      // show the list the chosen ghost is in
     function b(k, a, t) { h += '<button data-v="' + k + '"' + (k === v ? ' class="on"' : '') + '><span>' + a + '</span><b>' + t + '</b></button>'; }
-    l.forEach(function (r, i) { b(String(r.id), (i + 1) + '위', SD.fmtTime(r.t)); });
-    if (f) b('friend', '친구', SD.fmtTime(f.t));
-    if (l.length || f) b('none', '혼자 달리기', '');
+    if (tab) s.forEach(function (q, i) { b('s' + q.id, (i + 1) + '위', SD.fmtTime(q.t)); });
+    else { l.forEach(function (q, i) { b(String(q.id), (i + 1) + '위', SD.fmtTime(q.t)); }); if (f) b('friend', '친구', SD.fmtTime(f.t)); }
+    if (tab ? s.length : l.length || f) b('none', '혼자 달리기', '');
     $('ghosts').innerHTML = h;
-    $('gh-h').textContent = !l.length && !f ? '완주하면 기록이 쌓여요. 10위까지 골라서 붙을 수 있어요' : '';
-    $('gh-copy').style.display = chosen(id) ? '' : 'none';
+    $('gh-h').textContent = tab ? (s.length ? '' : '저장한 기록은 순위가 바뀌어도 그대로 남아요. 완주하고 \'기록 저장\'을 눌러 보세요') : !l.length && !f ? '완주하면 기록이 쌓여요. 10위까지 골라서 붙을 수 있어요' : '';
+    if (v[0] === 's' ? !tab : tab) r = null;                                     // the buttons act on what this list shows
+    $('gh-t0').classList.toggle('on', !tab); $('gh-t1').classList.toggle('on', !!tab);
+    $('gh-t1').textContent = '저장한 기록' + (s.length ? ' ' + s.length : '');
+    $('gh-copy').style.display = r ? '' : 'none';
+    $('gh-save').style.display = r && !tab && !SD.save.isSaved(id, r) ? '' : 'none';
+    $('gh-del').style.display = r && tab ? '' : 'none';
+    $('gh-del').textContent = sure && sure === r ? '삭제?' : '삭제'; $('gh-del').classList.toggle('sure', !!sure && sure === r);
   }
+  /** Keep a run apart from the ranking and say how it went. */
+  L.keepRun = function (id, r, over) {
+    var a = SD.save.saveRun(id, r, over);
+    SD.audio.play(a === 'ok' ? 'got' : 'click');
+    if (a !== 'full' || SD.game.state === 'lobby') SD.hud.toast(a === 'ok' ? SD.fmtTime(r.t) + ' 저장! 맵 고르기에서 붙어 보세요' : a === 'same' ? '이미 저장한 기록이에요' : a === 'full' ? '10개가 꽉 찼어요. 하나 지워 주세요' : '브라우저 저장 공간이 모자라서 저장하지 못했어요');
+    return a;
+  };
   /** Copy a link that carries the whole run, so a friend can race it. */
   L.share = function (id, r) {
     var url = SD.save.link(id, r), ok = function () { SD.hud.toast('링크를 복사했어요. 친구가 열면 이 기록과 붙어요'); }, no = function () { SD.hud.toast('복사가 막혔어요. 브라우저에서 클립보드를 허용해 주세요'); };

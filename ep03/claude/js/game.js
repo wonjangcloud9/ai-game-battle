@@ -66,8 +66,21 @@
       hud.muted(audio.muted);
       G.lastNow = performance.now();
       if (!TEST) root.requestAnimationFrame(G.frame);
+      G.openLink(); root.addEventListener('hashchange', G.openLink);
       root.__ready = true;
     }
+  };
+  /** Opened from a friend's link: go straight to that map with their ghost chosen. */
+  G.openLink = function () {
+    var h = root.location.hash, i;
+    if (h.indexOf('#g=') !== 0) return;
+    i = save.openLink(h);
+    try { root.history.replaceState(null, '', root.location.href.split('#')[0]); } catch (e) { /* the long address stays */ }
+    if (i < 0) { hud.toast('링크가 잘렸어요. 주소를 끝까지 복사했는지 봐 주세요'); return; }
+    if (G.state !== 'title' && G.state !== 'lobby') { hud.toast('친구 기록을 받았어요. 타임어택 ' + SD.MAPS[i].name + '에 있어요'); return; }
+    set.mode = 'time'; set.map = i; lobby.row = 4; save.write(); lobby.paint();
+    if (G.state === 'title') G.toLobby(); else lobbyChanged('map');
+    hud.toast('친구 기록 ' + SD.fmtTime(save.friend(SD.MAPS[i].id).t) + ' 도착! 출발을 누르면 붙어요');
   };
   /** Behind the loading picture: wake the sound engine and draw every screen once, so nothing is slow the first time it is seen. */
   function rehearse(done) {
@@ -214,6 +227,7 @@
     click(e['btn-start'], function () { G.start(); });
     click(e['btn-again'], function () { G.again(); });
     click(e['btn-next'], function () { G.nextMap(); });
+    click(e['btn-share'], function () { if (G.run) lobby.share(G.map.id, G.run); });
     click(e['btn-title'], function () { audio.play('click'); G.toLobby(); });
     click(e['btn-resume'], function () { G.setPaused(false); });
     click(e['btn-restart'], function () { G.restart(); });
@@ -288,10 +302,9 @@
     G.lights[0] = G.lights[1] = G.lights[2] = 0;
     G.countShown = 9; G.wrongT = 0; G.finishT = 0; G.confetti = 0; G.driftTip = false; G.lastRank = 0; G.rankT = 0; G.passT = 0; G.draftTip = false;
     cam.yaw = G.player.course; cam.y = G.player.y; cam.boost = 0; cam.roll = 0; cam.shake = 0; cam.pitch = 0;
-    // time attack: record this run, chase the best one
+    // time attack: record this run, chase the chosen one
     G.rec = !attract && mode === 'time' ? { t: 0, p: [] } : null;
-    var gh = G.rec ? save.ghost(G.map.id) : null;
-    G.ghost = gh && gh.p && gh.p.length > 8 ? gh : null;
+    G.ghost = G.rec ? save.rival(G.map.id) : null; G.run = null;
     G.ghostPos = null; hud.ghost = null;
     hud.buildBoard(G.race.karts);
     hud.wrongWay(false);
@@ -387,7 +400,7 @@
     if (solo) {
       var h = '', r = save.rec(G.map.id);
       for (var i = 3; i >= 0; i--) h += '<div><i style="background:' + save.MEDALS[i + 1].c + '"></i>' + save.MEDALS[i + 1].n + '<b>' + SD.fmtTime(G.map.medals[i]) + '</b></div>';
-      hud.el['hud-ta'].innerHTML = h + '<div class="me"><i></i>내 최고<b>' + (r.ta ? SD.fmtTime(r.ta) : '--:--.--') + '</b></div><div class="dl" id="ta-d"></div>';
+      hud.el['hud-ta'].innerHTML = h + '<div class="me"><i></i>내 최고<b>' + (r.ta ? SD.fmtTime(r.ta) : '--:--.--') + '</b></div>' + (G.ghost ? '<div class="gh"><i></i>' + G.ghost.label + '<b>' + SD.fmtTime(G.ghost.t) + '</b></div>' : '') + '<div class="dl" id="ta-d"></div>';
     }
     hud.setTrack(G.track);
     hud.update(G.race, G.player, 0);
@@ -430,14 +443,16 @@
     if (pos <= 3) audio.play('medal', 1, 0.3);
   }
   function taResults(r, foot) {
-    var t = G.player.finishTime, old = r.ta, md = save.medal(G.map, t), rec = !(old <= t);
-    if (rec) { r.ta = t; if (G.rec) save.setGhost(G.map.id, { p: G.rec.p, car: G.player.racerIdx, time: t }); }
+    var t = G.player.finishTime, old = r.ta, md = save.medal(G.map, t), rec = !(old <= t), g = G.ghost, l = save.runs(G.map.id), place;
+    G.run = { t: t, car: G.player.racerIdx, n: G.rec.p.length / 5, g: save.pack(G.rec.p) };
+    place = save.addRun(G.map.id, G.run);
+    if (rec) r.ta = t;
     var rows = G.player.lapTimes.map(function (l, i) { return { pos: i + 1, name: (i + 1) + '번째 바퀴', color: css(G.player.racer.primary), me: l === G.player.bestLap, right: SD.fmtTime(l), sub: l === G.player.bestLap ? '가장 빨라요' : '' }; });
     for (var i = 3; i >= 0; i--) rows.push({ pos: '★', name: save.MEDALS[i + 1].n, color: save.MEDALS[i + 1].c, cls: t <= G.map.medals[i] ? 'got' : 'no', sub: t <= G.map.medals[i] ? '달성' : (t - G.map.medals[i]).toFixed(2) + '초 남음', right: SD.fmtTime(G.map.medals[i]) });
     hud.results({
-      pos: SD.fmtTime(t), title: rec ? (old ? (old - t).toFixed(2) + '초 줄였어요!' : '첫 기록!') : '최고 기록까지 ' + (t - old).toFixed(2) + '초',
-      sub: G.map.name + ' · 타임어택' + (rec ? ' · 다음 판부터 이 기록이 고스트로 같이 달려요' : ''), rows: rows, foot: foot,
-      medal: md ? save.MEDALS[md] : null, next: true, again: '다시 도전!'
+      pos: SD.fmtTime(t), title: rec ? (old ? (old - t).toFixed(2) + '초 줄였어요!' : '첫 기록!') : place ? '내 기록 ' + place + '위!' : '10위까지 ' + (t - l[l.length - 1].t).toFixed(2) + '초',
+      sub: G.map.name + ' · 타임어택' + (g ? ' · ' + g.label + (g.t > t ? '을 ' + (g.t - t).toFixed(2) + '초 차이로 이겼어요!' : '에 ' + (t - g.t).toFixed(2) + '초 졌어요') : place ? ' · 이제 이 기록과 붙을 수 있어요' : ''), rows: rows, foot: foot,
+      medal: md ? save.MEDALS[md] : null, next: true, share: true, again: '다시 도전!'
     });
     if (md) audio.play('medal', 1, 0.3);
   }
@@ -491,7 +506,7 @@
       hud.wrongWay(G.wrongT > 1.0);
     }
     if (st === 'race' || st === 'finish') taStep(race, p, dt);
-    if (st === 'race') rankWatch(race, p, dt);
+    if (st === 'race') { rankWatch(race, p, dt); ghostTip(race, p); }
     ambient(dt);
     if (st === 'finish') {
       G.finishT += dt;
@@ -519,27 +534,37 @@
     });
   };
 
-  /** Time attack: sample the run 12 times a second, and move the ghost of the best run. */
+  /** Time attack: sample the run, and move the chosen ghost. */
   function taStep(race, p, dt) {
     if (race.mode !== 'time') return;
     if (G.rec && !p.finished) {
-      while (G.rec.t <= race.time) { G.rec.p.push(Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(p.z * 100) / 100, Math.round((p.course + p.slip) * 1000) / 1000, Math.round(p.dist)); G.rec.t += 1 / 12; }
+      while (G.rec.t <= race.time) { G.rec.p.push(Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(p.z * 100) / 100, Math.round((p.course + p.slip) * 1000) / 1000, Math.round(p.dist)); G.rec.t += 1 / save.HZ; }
     }
     var g = G.ghost;
     if (!g) return;
-    var f = Math.max(0, race.time) * 12, i = Math.floor(f), n = g.p.length / 5;
+    var f = Math.max(0, race.time) * save.HZ, i = Math.floor(f), n = g.p.length / 5;
     if (i >= n - 1) { G.ghostPos = hud.ghost = null; }
     else {
       var a = i * 5, b = a + 5, q = f - i;
-      G.ghostPos = hud.ghost = { x: SD.lerp(g.p[a], g.p[b], q), y: SD.lerp(g.p[a + 1], g.p[b + 1], q), z: SD.lerp(g.p[a + 2], g.p[b + 2], q), yaw: g.p[a + 3] + SD.wrapAngle(g.p[b + 3] - g.p[a + 3]) * q, dist: SD.lerp(g.p[a + 4], g.p[b + 4], q) };
+      G.ghostPos = hud.ghost = { x: curve(g.p, a, n, q), y: SD.lerp(g.p[a + 1], g.p[b + 1], q), z: curve(g.p, a + 2, n, q), yaw: g.p[a + 3] + SD.wrapAngle(g.p[b + 3] - g.p[a + 3]) * q, dist: SD.lerp(g.p[a + 4], g.p[b + 4], q) };
       var e = document.getElementById('ta-d');
       G.dT = (G.dT || 0) + dt;
       if (e && G.dT > 0.25 && !p.finished) {
         G.dT = 0;
         var gap = (G.ghostPos.dist - p.dist) / Math.max(14, Math.abs(p.speed));
-        e.textContent = '고스트와 ' + (gap > 0 ? '+' : '−') + Math.abs(gap).toFixed(1) + '초'; e.className = 'dl ' + (gap > 0 ? 'bad' : 'good');
+        e.textContent = g.label + '과 ' + (gap > 0 ? '+' : '−') + Math.abs(gap).toFixed(1) + '초'; e.className = 'dl ' + (gap > 0 ? 'bad' : 'good');
       }
     }
+  }
+  /** Smooth path through the samples (Catmull-Rom). */
+  function curve(p, i, n, q) {
+    var b = p[i], c = p[i + 5], a = i >= 5 ? p[i - 5] : b * 2 - c, d = i + 10 < n * 5 ? p[i + 10] : c * 2 - b;
+    return b + 0.5 * q * (c - a + q * (2 * a - 5 * b + 4 * c - d + q * (3 * (b - c) + d - a)));
+  }
+  /** Ghost town: tell a first-timer how to fight back while the first ghost is still ahead. */
+  function ghostTip(race, p) {
+    if (G.shooTip || !race.hazards || p.finished || race.time < 3) return;
+    race.hazards.list.forEach(function (h) { var a = G.track.delta(h.s, p.s); if (h.kind === 'ghost' && a > 20 && a < 80 && !G.shooTip) { G.shooTip = true; hud.tip('유령은 부스터로 들이받으면 도망가요!'); } });
   }
   /** Overtakes, both ways. A place has to hold for a moment before it is called out. */
   function rankWatch(race, p, dt) {
@@ -679,8 +704,11 @@
           if (isP && G.state === 'race' && e.v > 1.0 && k.spinT <= 0) { hud.pop(e.v > 2.3 ? '완벽한 드리프트!' : (e.v > 1.6 ? '멋진 드리프트!' : '굿 드리프트'), e.v > 2.3 ? 'gold' : (e.v > 1.6 ? 'good' : '')); if (e.v > 1.6) audio.play('nice'); }
           break;
         case 'dino': if (isP) hud.pop('공룡이랑 쾅!', 'bad'); break;
-        case 'spook': if (isP) { hud.pop(e.stole ? '유령이 부스터를 훔쳐 갔어요' : '유령이 게이지를 먹었어요', 'bad'); audio.play('spook'); hud.spinFx(); }
+        case 'spook': if (isP) { hud.pop(e.stole ? '부스터 도둑맞음! 다음 유령을 부스터로 받아요' : '게이지 도둑맞음! 다음 유령을 부스터로 받아요', 'bad'); audio.play('spook'); hud.spinFx(); }
           for (q = 0; q < 16; q++) G.fxAdd.spawn(k.x, k.y + 1, k.z, rnd(-5, 5), rnd(1, 6), rnd(-5, 5), rnd(0.4, 0.9), 0.4, 0.05, 0.5, 1, 0.7, 1, 3, 1, 0);
+          break;
+        case 'shoo': if (isP) { hud.pop(e.back >= 1 ? '유령 퇴치! 부스터 되찾음' : e.back > 0.05 ? '유령 퇴치! 게이지 되찾음' : '유령 퇴치!', 'gold'); audio.play('shoo'); cam.shake = Math.max(cam.shake, 0.3); }
+          for (q = 0; q < 24; q++) G.fxAdd.spawn(k.x, k.y + 1.2, k.z, rnd(-7, 7), rnd(2, 9), rnd(-7, 7), rnd(0.5, 1), 0.45, 0.05, 0.5, 1, 0.75, 1, 3, 1, 0);
           break;
         case 'jump': if (isP && e.how === 'twister') { hud.pop('회오리 탔다!', 'gold'); audio.play('whoosh'); } if (isP) { audio.play(e.how === 'jelly' ? 'boing' : 'jump'); if (!G.everTrick) hud.tip('지금 SPACE! 묘기를 부리면 착지할 때 빨라져요'); }
           for (q = 0; q < 10; q++) G.fxAlpha.spawn(k.x + rnd(-0.8, 0.8), k.y, k.z + rnd(-0.8, 0.8), rnd(-2, 2), rnd(0.5, 2), rnd(-2, 2), rnd(0.4, 0.8), 0.3, 1.3, 0.95, 0.95, 0.95, 0.4, 0, 1.4, 0);
@@ -908,6 +936,9 @@
           h.stepN = Math.floor(w / Math.PI);
           if (h.stepN !== h.stepOld) { h.stepOld = h.stepN; if (dist < 48 && G.state === 'race') { cam.shake = Math.max(cam.shake, 0.28 * (1 - dist / 48)); if (dist < 40) audio.play('stomp', 1 - dist / 50); } for (var q = 0; q < 5; q++) G.fxAlpha.spawn(h.x + rnd(-1.6, 1.6), h.y + 0.2, h.z + rnd(-1.6, 1.6), rnd(-2, 2), rnd(0.5, 1.6), rnd(-2, 2), rnd(0.5, 0.9), 0.5, 1.8, 0.62, 0.52, 0.36, 0.45, 0, 1.4, 0); }
         }
+      } else if (h.kind === 'ghost' && h.shooT > G.race.time) {              // scared: bolts ahead and up, never back into the lens
+        var up = SD.Hazards.SHOO - (h.shooT - G.race.time), sz = 1.3 * Math.max(0.01, 1 - up / 1.2);
+        M.fromPose(d.m, h.x - Math.sin(h.yaw) * (4 + up * 62), h.y + 0.8 + up * 7, h.z - Math.cos(h.yaw) * (4 + up * 62), h.yaw + up * 14, 0, 0); M.scale(d.m, d.m, sz, sz, sz);
       } else if (h.kind === 'ghost') M.fromPose(d.m, h.x, h.y + 0.35 + Math.sin(G.time * 2.6 + h.index) * 0.28, h.z, h.yaw, 0, -h.vd * 0.05), M.scale(d.m, d.m, 1.3, 1.3, 1.3);
       else {
         M.fromPose(d.m, h.x, h.y, h.z, G.time * 7 + h.index, 0, 0);

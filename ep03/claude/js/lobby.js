@@ -3,8 +3,8 @@
   'use strict';
   var SD = root.SD, set = SD.save.d.set;
   function $(id) { return document.getElementById(id); }
-  var MODES = [['speed', '스피드전', '드리프트와 부스터로 겨루기'], ['item', '아이템전', '로켓, 기름통, 번개까지'], ['time', '타임어택', '어제의 나와 달리기'], ['gp', '그랑프리', '맵 5개 연속, 우승컵 2개']];
-  var L = SD.lobby = { row: 2, rows: ['row-mode', 'row-map', 'row-diff', 'row-assist', 'row-car'], onChange: null, MODES: MODES };
+  var MODES = [['speed', '스피드전', '드리프트와 부스터로 겨루기'], ['item', '아이템전', '로켓, 기름통, 번개까지'], ['time', '타임어택', '내 기록 골라서 붙기'], ['gp', '그랑프리', '맵 5개 연속, 우승컵 2개']];
+  var L = SD.lobby = { row: 2, rows: ['row-mode', 'row-map', 'row-diff', 'row-assist', 'row-ghost', 'row-car'], onChange: null, MODES: MODES };
   L.row = 1;
   L.CUPS = [{ name: '햇살컵', lv: '첫 번째 우승컵' }, { name: '달빛컵', lv: '두 번째 우승컵' }];
 
@@ -26,7 +26,9 @@
     each('#row-map .map', function (b, i) { tap(b, 1, function () { L.set('map', set.mode === 'gp' ? (i >= 5 ? 5 : 0) : i); }); });
     each('#diff button', function (b, i) { tap(b, 2, function () { L.set('diff', i); }); });
     tap($('assist'), 3, function () { L.set('assist', !set.assist); });
-    each('#cars button', function (b, i) { tap(b, 4, function () { L.set('racer', i); }); });
+    each('#cars button', function (b, i) { tap(b, 5, function () { L.set('racer', i); }); });
+    $('ghosts').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { L.row = 4; pick(b.getAttribute('data-v')); } });
+    tap($('gh-copy'), 4, function () { var id = SD.MAPS[set.map].id, r = chosen(id); if (r) L.share(id, r); });
     L.paint();
   };
   function each(q, fn) { Array.prototype.forEach.call(document.querySelectorAll(q), fn); }
@@ -41,9 +43,40 @@
     if (L.onChange) L.onChange(key);
   };
 
+  // ---- which ghost to race
+  function choices(id) { return ['none'].concat(SD.save.runs(id).map(function (r) { return String(r.id); }), SD.save.friend(id) ? ['friend'] : []); }
+  function current(id) { var v = SD.save.pick(id), l = SD.save.runs(id); return v === 'best' ? (l.length ? String(l[0].id) : 'none') : String(v); }
+  function chosen(id) { var v = current(id); return SD.save.runs(id).filter(function (r) { return String(r.id) === v && r.n > 8; })[0]; }
+  function pick(v) {
+    var id = SD.MAPS[set.map].id, l = SD.save.runs(id);
+    SD.save.setPick(id, v === 'none' || v === 'friend' ? v : (l[0] && String(l[0].id) === v ? 'best' : +v));      // first place stays "whatever is first"
+    SD.audio.play('select'); L.paint();
+  }
+  function paintGhosts(id) {
+    var l = SD.save.runs(id), f = SD.save.friend(id), v = current(id), h = '';
+    function b(k, a, t) { h += '<button data-v="' + k + '"' + (k === v ? ' class="on"' : '') + '><span>' + a + '</span><b>' + t + '</b></button>'; }
+    l.forEach(function (r, i) { b(String(r.id), (i + 1) + '위', SD.fmtTime(r.t)); });
+    if (f) b('friend', '친구', SD.fmtTime(f.t));
+    if (l.length || f) b('none', '혼자 달리기', '');
+    $('ghosts').innerHTML = h;
+    $('gh-h').textContent = !l.length && !f ? '완주하면 기록이 쌓여요. 10위까지 골라서 붙을 수 있어요' : '';
+    $('gh-copy').style.display = chosen(id) ? '' : 'none';
+  }
+  /** Copy a link that carries the whole run, so a friend can race it. */
+  L.share = function (id, r) {
+    var url = SD.save.link(id, r), ok = function () { SD.hud.toast('링크를 복사했어요. 친구가 열면 이 기록과 붙어요'); }, no = function () { SD.hud.toast('복사가 막혔어요. 브라우저에서 클립보드를 허용해 주세요'); };
+    function old() {
+      var a = document.createElement('textarea'), done = false;
+      a.value = url; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select();
+      try { done = document.execCommand('copy'); } catch (e) { /* blocked */ }
+      a.remove(); (done ? ok : no)();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, old); else old();
+  };
+
   /** Arrow keys. */
   L.key = function (a) {
-    var usable = function (r) { return !(set.mode === 'time' && (r === 2 || r === 3)); }, d;
+    var usable = function (r) { return set.mode === 'time' ? r !== 2 && r !== 3 : r !== 4; }, d;
     if (L.row === 1 && set.mode !== 'gp' && a === 'down' && set.map < 5) { L.set('map', set.map + 5); return; }
     if (L.row === 1 && set.mode !== 'gp' && a === 'up' && set.map >= 5) { L.set('map', set.map - 5); return; }
     if (a === 'up' || a === 'down') {
@@ -56,6 +89,7 @@
       else if (L.row === 1) { if (set.mode === 'gp') L.set('map', set.map >= 5 ? 0 : 5); else L.set('map', SD.mod(set.map + d, SD.MAPS.length)); }
       else if (L.row === 2) L.set('diff', SD.clamp(set.diff + d, 0, 2));
       else if (L.row === 3) L.set('assist', !set.assist);
+      else if (L.row === 4) { var id = SD.MAPS[set.map].id, c = choices(id); pick(c[SD.mod(c.indexOf(current(id)) + d, c.length)]); }
       else L.set('racer', SD.mod(set.racer + d, 8));
     }
   };
@@ -76,7 +110,8 @@
     $('assist-t').textContent = set.assist ? '켜짐' : '꺼짐';
     $('assist-h').textContent = set.assist ? '내가 뒤처지면 앞차들이 천천히 가 줘요' : '아무도 안 기다려요. 실수하면 그대로 뒤처져요!';
     $('car-name').textContent = SD.RACERS[set.racer].name;
-    $('row-diff').classList.toggle('off', solo); $('row-assist').classList.toggle('off', solo);
+    $('row-diff').classList.toggle('hidden', solo); $('row-assist').classList.toggle('hidden', solo); $('row-ghost').classList.toggle('hidden', !solo);
+    if (solo) paintGhosts(m.id);
     L.rows.forEach(function (id, i) { $(id).classList.toggle('focus', i === L.row); });
     $('lb-lv').innerHTML = gp ? L.CUPS[cp].lv : '난이도 ' + '<b>' + '★'.repeat(m.level) + '</b>' + '★'.repeat(5 - m.level);
     $('lb-name').textContent = gp ? L.CUPS[cp].name : m.name;

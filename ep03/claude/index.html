@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>선드리프트 GP 2 — 드리프트 카트 레이싱</title>
-<link rel="stylesheet" href="css/style.css?v=20261229">
+<link rel="stylesheet" href="css/style.css?v=20261230">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -96,6 +96,8 @@
       <div class="opt row" id="row-assist"><span class="lbl">AI 봐주기</span>
         <button class="switch on" id="assist" role="switch" aria-checked="true"><i></i><b id="assist-t">켜짐</b></button>
         <span class="hint" id="assist-h"></span></div>
+      <div class="opt row hidden" id="row-ghost"><span class="lbl">고스트</span><button id="gh-copy">기록 링크 복사</button>
+        <div class="ghosts" id="ghosts"></div><span class="hint" id="gh-h"></span></div>
       <div class="opt row" id="row-car"><span class="lbl">내 차</span><div class="cars" id="cars"></div><span class="hint" id="car-name"></span></div>
     </div>
     <div class="bottom">
@@ -125,6 +127,7 @@
       <div class="res-foot" id="res-best"></div>
       <div class="btns">
         <button id="btn-again" class="cta small">한 판 더!<small>ENTER</small></button>
+        <button id="btn-share" class="ghost">기록 링크 복사</button>
         <button id="btn-next" class="ghost">다음 맵<small>N</small></button>
         <button id="btn-title" class="ghost">맵 고르기<small>ESC</small></button>
       </div>
@@ -137,6 +140,7 @@
     <div class="tr"><button data-act="brake" class="sm">BRAKE</button><button data-act="item" class="sm it">ITEM</button><button data-act="boost" class="bo">BOOST</button><button data-act="drift" class="dr">DRIFT</button></div>
   </div>
 
+  <div id="toast" role="status"></div>
   <div id="mute" class="hidden">🔇</div>
 
   <!-- loading / fatal -->
@@ -148,29 +152,29 @@
   <div id="fatal" class="screen solid hidden"><div class="panel"><h2>실행할 수 없어요</h2><p id="fatal-text"></p></div></div>
 </div>
 
-<script src="js/core.js?v=20261229"></script>
-<script src="js/track.js?v=20261229"></script>
-<script src="js/maps.js?v=20261229"></script>
-<script src="js/mesh.js?v=20261229"></script>
-<script src="js/atlas.js?v=20261229"></script>
-<script src="js/scenery.js?v=20261229"></script>
-<script src="js/scenery2.js?v=20261229"></script>
-<script src="js/world.js?v=20261229"></script>
-<script src="js/kartmodel.js?v=20261229"></script>
-<script src="js/kart.js?v=20261229"></script>
-<script src="js/items.js?v=20261229"></script>
-<script src="js/hazards.js?v=20261229"></script>
-<script src="js/ai.js?v=20261229"></script>
-<script src="js/race.js?v=20261229"></script>
-<script src="js/particles.js?v=20261229"></script>
-<script src="js/gl.js?v=20261229"></script>
-<script src="js/shaders.js?v=20261229"></script>
-<script src="js/render.js?v=20261229"></script>
-<script src="js/audio.js?v=20261229"></script>
-<script src="js/input.js?v=20261229"></script>
-<script src="js/save.js?v=20261229"></script>
-<script src="js/hud.js?v=20261229"></script>
-<script src="js/lobby.js?v=20261229"></script>
-<script src="js/game.js?v=20261229"></script>
+<script src="js/core.js?v=20261230"></script>
+<script src="js/track.js?v=20261230"></script>
+<script src="js/maps.js?v=20261230"></script>
+<script src="js/mesh.js?v=20261230"></script>
+<script src="js/atlas.js?v=20261230"></script>
+<script src="js/scenery.js?v=20261230"></script>
+<script src="js/scenery2.js?v=20261230"></script>
+<script src="js/world.js?v=20261230"></script>
+<script src="js/kartmodel.js?v=20261230"></script>
+<script src="js/kart.js?v=20261230"></script>
+<script src="js/items.js?v=20261230"></script>
+<script src="js/hazards.js?v=20261230"></script>
+<script src="js/ai.js?v=20261230"></script>
+<script src="js/race.js?v=20261230"></script>
+<script src="js/particles.js?v=20261230"></script>
+<script src="js/gl.js?v=20261230"></script>
+<script src="js/shaders.js?v=20261230"></script>
+<script src="js/render.js?v=20261230"></script>
+<script src="js/audio.js?v=20261230"></script>
+<script src="js/input.js?v=20261230"></script>
+<script src="js/save.js?v=20261230"></script>
+<script src="js/hud.js?v=20261230"></script>
+<script src="js/lobby.js?v=20261230"></script>
+<script src="js/game.js?v=20261230"></script>
 </body>
 </html>

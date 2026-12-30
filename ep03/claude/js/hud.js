@@ -11,7 +11,7 @@
       'gauge', 'gauge-fill', 'stock0', 'stock1', 'drift-tag', 'key-boost', 'hud-msg', 'hud-sub', 'hud-wrong', 'count', 'flash', 'title', 'pause', 'results',
       'res-pos', 'res-title', 'res-list', 'res-best', 'loading', 'fatal', 'fatal-text', 'mute', 'diff', 'btn-start', 'btn-resume', 'btn-restart', 'btn-quit',
       'btn-again', 'btn-title', 'touch', 'lobby', 'intro', 'in-lv', 'in-name', 'in-en', 'in-feat', 'btn-play', 'btn-back', 'btn-next', 'hud-gap', 'gap-a', 'gap-b', 'hud-items',
-      'slot0', 'slot1', 'key-item', 'item-name', 'hud-pops', 'hud-warn', 'hud-mode', 'hud-ta', 'spinfx', 'res-medal', 'res-sub', 'pause-info'];
+      'slot0', 'slot1', 'key-item', 'item-name', 'hud-pops', 'hud-warn', 'hud-mode', 'hud-ta', 'spinfx', 'res-medal', 'res-sub', 'pause-info', 'btn-share', 'toast'];
     for (var i = 0; i < ids.length; i++) H.el[ids[i]] = $(ids[i]);
   };
   /** Call once the HUD is visible so the minimap can size itself from layout. */
@@ -164,6 +164,7 @@
     while (box.children.length > 3) box.removeChild(box.lastChild);
     root.setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1300);
   };
+  H.toast = function (text) { H.el.toast.textContent = text; retrigger(H.el.toast, 'show'); };
   H.spinFx = function () { retrigger(H.el.spinfx, 'on'); };
   H.intro = function (map, mode) {
     var e = H.el;
@@ -188,7 +189,7 @@
     e['res-best'].innerHTML = o.foot || '';
     e['btn-again'].firstChild.nodeValue = o.again || '한 판 더!';
     H.show('btn-next', !!o.next);
-    H.show('btn-title', !o.noQuit);
+    H.show('btn-title', !o.noQuit); H.show('btn-share', !!o.share);
     H.show('results', true);
     retrigger(e.results, 'go');
   };

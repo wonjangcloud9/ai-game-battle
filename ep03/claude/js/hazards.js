@@ -7,7 +7,7 @@
   function Hazards(race) {
     this.race = race;
     this.track = race.track;
-    this.list = race.track.haz.map(function (h, i) { return { kind: h.kind, s: h.s, amp: h.amp, period: h.period, phase: h.phase, index: i, x: 0, y: 0, z: 0, d: 0, vd: 0, yaw: 0, cool: 0 }; });
+    this.list = race.track.haz.map(function (h, i) { return { kind: h.kind, s: h.s, amp: h.amp, period: h.period, phase: h.phase, index: i, x: 0, y: 0, z: 0, d: 0, vd: 0, yaw: 0, shooT: -1 }; });
     this.place(race.time);
   }
   var H = Hazards.prototype;
@@ -35,22 +35,30 @@
   /* reach along the road, reach across it, height it still touches */
   var SIZE = { dino: [2.4, 3.0, 4.5], ghost: [1.5, 1.7, 2.4], twister: [1.9, 1.9, 3] };
 
+  var SHOO = Hazards.SHOO = 2.5;                                      // seconds a scared ghost stays away
+
   H.update = function () {
     var race = this.race, ks = race.karts, t = this.track, i, j, h, k, z;
     this.place(race.time);
     for (i = 0; i < this.list.length; i++) {
       h = this.list[i]; z = SIZE[h.kind];
-      if (Math.abs(h.d) > t.wallOffset + 2) continue;
+      if (Math.abs(h.d) > t.wallOffset + 2 || h.shooT > race.time) continue;
       for (j = 0; j < ks.length; j++) {
         k = ks[j];
         if (Math.abs(t.delta(k.s, h.s)) > z[0] || Math.abs(k.d - h.d) > z[1] || k.y - h.y > z[2] || k.finished) continue;
         if (h.kind === 'dino') { if (k.spinOut() === 'hit') k.events.push({ type: 'dino' }); }
         else if (h.kind === 'twister') { if (k.grounded && !(k.windT > race.time)) { k.windT = race.time + 1.5; k.speed = Math.max(k.speed, 26); k.launch(14.5, 'twister'); } }
         else if (!(k.spookT > race.time)) {
+          if (k.boostT > 0) {                                        // a booster scares it off, and it drops what it took from you
+            var back = k.robbed || 0; k.robbed = 0; h.shooT = race.time + SHOO;
+            if (back >= 1) k.stock = Math.min(SD.CFG.maxStock, k.stock + 1); else k.gauge = Math.min(0.999, k.gauge + back);
+            k.events.push({ type: 'shoo', back: back });
+            break;
+          }
           k.spookT = race.time + 2;
           if (k.shieldT > 0) { k.shieldT = 0; k.events.push({ type: 'block' }); continue; }
           var stole = k.stock > 0;
-          if (stole) k.stock--; else k.gauge *= 0.3;
+          if (stole) { k.stock--; k.robbed = 1; } else { k.robbed = Math.max(k.robbed || 0, k.gauge * 0.7); k.gauge *= 0.3; }
           k.speed *= 0.8;
           k.events.push({ type: 'spook', stole: stole });
         }

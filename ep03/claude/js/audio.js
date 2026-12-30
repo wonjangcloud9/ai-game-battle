@@ -380,6 +380,7 @@
       case 'row': tone(c, d, t, 'triangle', 520 + v * 60, 520 + v * 60, 0.05, 0.05); break;
       case 'boing': tone(c, d, t, 'sine', 160, 620, 0.16, 0.26); tone(c, d, t + 0.13, 'sine', 620, 300, 0.12, 0.16); tone(c, d, t + 0.23, 'sine', 320, 700, 0.16, 0.1); break;
       case 'stomp': tone(c, d, t, 'sine', 72, 30, 0.3, 0.4 * v); burst(c, d, n, t, 0.22, 0.16 * v, 'lowpass', 420, 90, 0.8); break;
+      case 'shoo': tone(c, d, t, 'sine', 620, 1500, 0.35, 0.14); tone(c, d, t + 0.1, 'triangle', 880, 1760, 0.3, 0.08); break;
       case 'spook': tone(c, d, t, 'sine', 520, 880, 0.4, 0.13); tone(c, d, t + 0.36, 'sine', 880, 380, 0.6, 0.13); tone(c, d, t + 0.02, 'triangle', 527, 890, 0.4, 0.05); break;
       case 'click': tone(c, d, t, 'square', 700, 700, 0.05, 0.06); break;
       case 'select': tone(c, d, t, 'triangle', 620, 930, 0.1, 0.09); break;

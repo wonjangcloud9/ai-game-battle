@@ -430,3 +430,18 @@ kbd {
 @keyframes fromR { from { opacity: 0; transform: translateX(3em); } }
 @keyframes fadeIn { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .info.swap > *, #lobby .topbar, #lobby .bottom, #lobby .opts, #hud { animation: none !important; } }
+
+/* ---------- choosing a ghost */
+#row-ghost { grid-template-columns: 1fr auto; }
+.ghosts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: .3em; }
+.ghosts:empty, #gh-h:empty { display: none; }
+.ghosts button { display: flex; justify-content: space-between; gap: .4em; border: 0; border-radius: .3em; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-size: .9em; padding: .32em .7em; white-space: nowrap; }
+.ghosts button:hover { background: rgba(255, 255, 255, .2); }
+.ghosts button.on { background: #5fe3ff; color: #06202b; }
+.ghosts b { font-variant-numeric: tabular-nums; }
+#gh-copy { border: 0; background: none; color: #5fe3ff; font: inherit; font-size: .88em; padding: 0; text-decoration: underline; text-underline-offset: .25em; }
+#hud-ta .gh i { background: #5fe3ff; }
+#toast { position: absolute; left: 50%; top: calc(var(--u) * 10); transform: translateX(-50%); padding: .7em 1.2em; border-radius: .5em; background: #fff; color: #0b1226; font: 700 calc(var(--u) * 1.6) var(--font); max-width: 90%; text-align: center; word-break: keep-all; opacity: 0; pointer-events: none; z-index: 20; }
+#toast.show { animation: toast 4.5s ease both; }
+@keyframes toast { 0% { opacity: 0; } 6%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@media (max-aspect-ratio: 1/1) { .ghosts { grid-template-columns: repeat(3, 1fr); } .ghosts button { padding: .32em .5em; font-size: .84em; } #toast { font-size: calc(var(--u) * 2.2); width: max-content; } }
